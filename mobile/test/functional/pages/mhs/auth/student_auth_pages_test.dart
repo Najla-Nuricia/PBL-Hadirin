@@ -27,6 +27,17 @@ void main() {
 
   String currentPath() => router.state.uri.path;
 
+  testWidgets('login back button returns to role selection', (tester) async {
+    await pumpApp(tester);
+
+    expect(find.byTooltip('Kembali'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
+
+    expect(currentPath(), StudentRoutePaths.onboardingRole);
+    expect(find.text('Pilih peran Anda'), findsOneWidget);
+  });
+
   testWidgets('login shows validation errors for empty fields', (tester) async {
     await pumpApp(tester);
 

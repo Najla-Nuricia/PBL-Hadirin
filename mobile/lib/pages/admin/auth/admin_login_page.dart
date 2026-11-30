@@ -82,7 +82,20 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const WordmarkPill(),
+                    // Kembali ke menu pilih peran setelah peran Admin dipilih.
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        onPressed: () =>
+                            context.push(AdminRoutePaths.onboardingRole),
+                        tooltip: 'Kembali',
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.gownNavy,
+                        ),
+                        icon: const Icon(PhosphorIconsRegular.arrowLeft),
+                      ),
+                    ),
                     const SizedBox(height: AppSpacing.xl),
                     Semantics(
                       header: true,
