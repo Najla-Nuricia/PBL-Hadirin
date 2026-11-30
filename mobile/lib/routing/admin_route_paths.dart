@@ -1,4 +1,6 @@
 abstract final class AdminRoutePaths {
+  /// Halaman pilih peran onboarding, dipakai tombol kembali di halaman login.
+  static const onboardingRole = '/onboarding/peran';
   static const login = '/admin/login';
   static const dataAkademik = '/admin/data-akademik';
   static const tambahJadwal = '/admin/tambah-jadwal';

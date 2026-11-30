@@ -81,10 +81,12 @@ class _LecturerLoginPageState extends ConsumerState<LecturerLoginPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const AuthHeader(
+            AuthHeader(
               title: 'Login Dosen',
               subtitle: 'Masuk dengan email dan kata sandi.',
               activeSteps: 1,
+              // Kembali ke menu pilih peran setelah peran dipilih.
+              onBack: () => context.push(LecturerRoutePaths.onboardingRole),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(

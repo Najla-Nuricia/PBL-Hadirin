@@ -58,6 +58,29 @@ void main() {
     );
   });
 
+  testWidgets('admin login back button returns to role selection', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final router = createAdminRouter();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(routerConfig: router, theme: AppTheme.light),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Kembali'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pilih peran Anda'), findsOneWidget);
+    expect(router.state.uri.path, AdminRoutePaths.onboardingRole);
+  });
+
   testWidgets('student router admin shell memetakan tab dengan benar', (
     tester,
   ) async {

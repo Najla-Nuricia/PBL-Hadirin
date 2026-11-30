@@ -44,6 +44,15 @@ void main() {
   }
 
   group('login', () {
+    testWidgets('back button returns to role selection', (tester) async {
+      await pumpApp(tester);
+
+      await tapButton(tester, find.byTooltip('Kembali'));
+
+      expect(currentPath(), LecturerRoutePaths.onboardingRole);
+      expect(find.text('Pilih peran Anda'), findsOneWidget);
+    });
+
     testWidgets('shows validation errors for empty fields', (tester) async {
       await pumpApp(tester);
 
