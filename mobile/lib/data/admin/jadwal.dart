@@ -522,6 +522,13 @@ class JadwalRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Hapus jadwal dari repository offline/demo.
+  void remove(String id) {
+    final before = _items.length;
+    _items.removeWhere((item) => item.id == id);
+    if (_items.length != before) notifyListeners();
+  }
+
   void _assertNoConflict(JadwalKuliah jadwal, {String? excludeId}) {
     for (final existing in _items) {
       if (existing.id == excludeId) continue;

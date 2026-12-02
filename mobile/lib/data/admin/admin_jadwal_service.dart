@@ -175,6 +175,38 @@ class AdminJadwalService {
     }
   }
 
+  /// Hapus jadwal via DELETE `/admin/jadwal/{id}`.
+  /// Backend menghapus berurutan dengan sesi & kehadiran terkait (CASCADE).
+  Future<String> deleteJadwal(String id) async {
+    final token = _requireToken();
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/admin/jadwal/${Uri.encodeComponent(id)}',
+    );
+
+    try {
+      final response = await _client
+          .delete(
+            uri,
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(_timeout);
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        final message = decoded['message'];
+        return message is String && message.isNotEmpty
+            ? message
+            : 'Jadwal berhasil dihapus.';
+      }
+
+      throw _errorFrom(response, 'Gagal menghapus jadwal admin.');
+    } on AdminRemoteApiException {
+      rethrow;
+    } catch (_) {
+      throw _connectionError();
+    }
+  }
+
   String _requireToken() {
     final token = _tokenProvider();
     if (token == null || token.isEmpty) {
