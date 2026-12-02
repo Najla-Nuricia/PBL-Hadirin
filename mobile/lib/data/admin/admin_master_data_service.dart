@@ -6,6 +6,7 @@ import '../api_config.dart';
 import 'admin_auth_repository.dart';
 import 'jadwal.dart';
 import 'kelas.dart';
+import 'mahasiswa.dart';
 import 'tahun_ajaran.dart';
 
 /// Hasil create dosen. `initialPassword` hanya dikirim backend sekali pada
@@ -525,6 +526,60 @@ class AdminMasterDataService {
     kapasitas: kapasitas,
     status: status,
   ).toAdminApiJson();
+
+  /// Daftar mahasiswa untuk halaman kelola data admin.
+  Future<List<AdminMahasiswa>> listMahasiswa({String? search, String? kelasId}) async {
+    final query = _searchQuery(search);
+    if (kelasId != null && kelasId.trim().isNotEmpty) {
+      query['kelas_id'] = kelasId.trim();
+    }
+    final response = await _send(
+      () => _client.get(
+        _uri('/admin/mahasiswa', query),
+        headers: _authHeaders(),
+      ),
+    );
+    return _listData(response)
+        .map(AdminMahasiswa.fromAdminApiJson)
+        .toList(growable: false);
+  }
+
+  /// Field kosong sengaja tidak dikirim: backend mengabaikan nilai null,
+  /// sehingga email/no HP lama tetap tersimpan.
+  Future<AdminMahasiswa> updateMahasiswa({
+    required String nim,
+    required String nama,
+    String? email,
+    String? noHp,
+    String? kelasId,
+  }) async {
+    final cleanEmail = email?.trim() ?? '';
+    final cleanNoHp = noHp?.trim() ?? '';
+    final cleanKelasId = kelasId?.trim() ?? '';
+    final response = await _send(
+      () => _client.put(
+        _uri('/admin/mahasiswa/${Uri.encodeComponent(nim)}'),
+        headers: _jsonHeaders(),
+        body: jsonEncode({
+          'nama_lengkap': nama.trim(),
+          if (cleanEmail.isNotEmpty) 'email': cleanEmail,
+          if (cleanNoHp.isNotEmpty) 'no_hp': cleanNoHp,
+          if (cleanKelasId.isNotEmpty) 'kelas_id': cleanKelasId,
+        }),
+      ),
+    );
+    return AdminMahasiswa.fromAdminApiJson(_objectData(response));
+  }
+
+  Future<String> deleteMahasiswa(String nim) async {
+    final response = await _send(
+      () => _client.delete(
+        _uri('/admin/mahasiswa/${Uri.encodeComponent(nim)}'),
+        headers: _authHeaders(),
+      ),
+    );
+    return _message(response, 'Mahasiswa berhasil dihapus.');
+  }
 
   Map<String, String> _searchQuery(String? search) =>
       search != null && search.trim().isNotEmpty
