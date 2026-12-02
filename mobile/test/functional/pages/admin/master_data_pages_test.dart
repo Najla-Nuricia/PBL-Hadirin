@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/routing/admin_router.dart';
+import 'package:mobile/pages/admin/mahasiswa_list_page.dart';
 import 'package:mobile/routing/student_router.dart';
 import 'package:mobile/theme/app_theme.dart';
 
@@ -141,5 +142,36 @@ void main() {
       expect(find.text('Tambah'), findsOneWidget);
       expect(find.byTooltip('Kembali'), findsOneWidget);
     }
+  });
+
+  testWidgets('studentRouter membuka menu Mahasiswa ke halaman kelola', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final router = createStudentRouter();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(routerConfig: router, theme: AppTheme.light),
+    );
+    await tester.pumpAndSettle();
+
+    router.go(AdminRoutePaths.dataAkademik);
+    await tester.pumpAndSettle();
+
+    final menu = find.text('Mahasiswa').first;
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+
+    expect(
+      router.routeInformationProvider.value.uri.path,
+      AdminRoutePaths.mahasiswa,
+    );
+    expect(find.byType(MahasiswaListPage), findsOneWidget);
   });
 }
