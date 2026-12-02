@@ -13,13 +13,21 @@ import '../../widgets/widgets.dart';
 import 'widgets/jadwal_form_widgets.dart';
 
 class TambahJadwalPage extends StatefulWidget {
-  const TambahJadwalPage({super.key, this.service, this.optionsService});
+  const TambahJadwalPage({
+    super.key,
+    this.service,
+    this.optionsService,
+    this.initialItem,
+  });
 
   /// Service opsional untuk pengujian; default memakai backend Hadirin.
   final AdminJadwalService? service;
 
   /// Sumber pilihan form; default memakai endpoint master data backend.
   final AdminJadwalOptionsService? optionsService;
+
+  /// Diisi saat membuka form untuk mengedit jadwal yang sudah ada.
+  final JadwalKuliah? initialItem;
 
   @override
   State<TambahJadwalPage> createState() => _TambahJadwalPageState();
@@ -54,6 +62,7 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
   AdminJadwalOptionsService get _optionsService =>
       widget.optionsService ?? adminJadwalOptionsService;
   bool get _usesRemote => adminAuthRepository.hasRemoteSession;
+  bool get _isEdit => widget.initialItem != null;
 
   List<TahunAjaran> get _tahunAjaranOptions =>
       _options?.tahunAjaran ?? tahunAjaranRepository.getAll();
@@ -78,7 +87,60 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
   @override
   void initState() {
     super.initState();
+    final item = widget.initialItem;
+    if (item != null) {
+      _tahunAjaran = item.tahunAjaran;
+      _programStudi = _programStudiOptions.firstWhere(
+        (option) => option.kode == item.programStudi.kode,
+        orElse: () => _programStudiOptions.first,
+      );
+      _mataKuliah = item.mataKuliah;
+      _dosen = item.dosen;
+      _kelas = item.kelas;
+      _ruangan = item.ruangan;
+      _hari = item.hari;
+      _sesiMulai = item.sesiMulai;
+      _sesiSelesai = item.sesiSelesai;
+    }
     if (_usesRemote) _loadOptions();
+  }
+
+  /// Opsi dari backend adalah objek baru, jadi pilihan awal harus diganti
+  /// dengan instance yang sama supaya dropdown/picker mengenalinya.
+  void _matchSelectionToOptions(JadwalFormOptions options) {
+    if (!_isEdit) return;
+    final matchedProdi = _matchByKey(
+      options.programStudi,
+      (item) => item.kode,
+      _programStudi,
+    );
+    if (matchedProdi != null) _programStudi = matchedProdi;
+    _mataKuliah = _matchByKey(
+      options.mataKuliah,
+      (item) => item.kode,
+      _mataKuliah,
+    );
+    _dosen = _matchByKey(options.dosen, (item) => item.nip, _dosen);
+    _ruangan = _matchByKey(options.ruangan, (item) => item.kode, _ruangan);
+    _kelas = _matchByKey(options.kelas, (item) => item.nama, _kelas);
+    _sesiMulai = _matchByKey(
+      options.sesi,
+      (item) => '${item.nomor}',
+      _sesiMulai,
+    );
+    _sesiSelesai = _matchByKey(
+      options.sesi,
+      (item) => '${item.nomor}',
+      _sesiSelesai,
+    );
+  }
+
+  T? _matchByKey<T>(List<T> options, String Function(T) key, T? current) {
+    if (current == null) return null;
+    for (final option in options) {
+      if (key(option) == key(current)) return option;
+    }
+    return current;
   }
 
   Future<void> _loadOptions() async {
@@ -109,12 +171,16 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
               orElse: () => options.programStudi.first,
             );
       final prodiChanged = programStudi.kode != _programStudi.kode;
+      final formOptions = options.copyWith(kelas: kelas);
+      _matchSelectionToOptions(formOptions);
 
       setState(() {
         _tahunAjaran = selected;
-        _programStudi = programStudi;
-        if (prodiChanged) _kelas = null;
-        _options = options.copyWith(kelas: kelas);
+        if (!_isEdit) {
+          _programStudi = programStudi;
+          if (prodiChanged) _kelas = null;
+        }
+        _options = formOptions;
         _isLoadingOptions = false;
       });
     } on AdminRemoteApiException catch (error) {
@@ -178,23 +244,37 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
 
     if (_usesRemote) {
       try {
-        final created = await _service.createJadwal(
-          tahunAjaran: _tahunAjaran,
-          kelas: _kelas!.nama,
-          mataKuliahKode: _mataKuliah!.kode,
-          dosenNip: _dosen!.nip,
-          ruanganKode: _ruangan!.kode,
-          hari: _hari!,
-          sesiMulai: _sesiMulai!.nomor,
-          sesiSelesai: _sesiSelesai!.nomor,
-          semester: _mataKuliah!.periode,
-        );
+        final saved = _isEdit
+            ? await _service.updateJadwal(
+                id: widget.initialItem!.id,
+                tahunAjaran: _tahunAjaran,
+                kelas: _kelas!.nama,
+                mataKuliahKode: _mataKuliah!.kode,
+                dosenNip: _dosen!.nip,
+                ruanganKode: _ruangan!.kode,
+                hari: _hari!,
+                sesiMulai: _sesiMulai!.nomor,
+                sesiSelesai: _sesiSelesai!.nomor,
+                semester: _mataKuliah!.periode,
+              )
+            : await _service.createJadwal(
+                tahunAjaran: _tahunAjaran,
+                kelas: _kelas!.nama,
+                mataKuliahKode: _mataKuliah!.kode,
+                dosenNip: _dosen!.nip,
+                ruanganKode: _ruangan!.kode,
+                hari: _hari!,
+                sesiMulai: _sesiMulai!.nomor,
+                sesiSelesai: _sesiSelesai!.nomor,
+                semester: _mataKuliah!.periode,
+              );
         if (!mounted) return;
         _finishSubmit();
         _showMessage(
-          'Jadwal ${created.mataKuliah.nama} untuk ${created.kelas.nama} '
-          'berhasil disimpan.',
+          'Jadwal ${saved.mataKuliah.nama} untuk ${saved.kelas.nama} '
+          'berhasil ${_isEdit ? 'diperbarui' : 'disimpan'}.',
         );
+        if (_isEdit && context.canPop()) context.pop(true);
       } on AdminRemoteApiException catch (error) {
         if (!mounted) return;
         setState(() => _isSubmitting = false);
@@ -212,7 +292,7 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
     if (!mounted) return;
 
     final jadwal = JadwalKuliah(
-      id: jadwalRepository.generateId(),
+      id: _isEdit ? widget.initialItem!.id : jadwalRepository.generateId(),
       tahunAjaran: _tahunAjaran,
       mataKuliah: _mataKuliah!,
       dosen: _dosen!,
@@ -225,7 +305,11 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
     );
 
     try {
-      jadwalRepository.add(jadwal);
+      if (_isEdit) {
+        jadwalRepository.update(widget.initialItem!.id, jadwal);
+      } else {
+        jadwalRepository.add(jadwal);
+      }
     } on JadwalConflictException catch (error) {
       setState(() => _isSubmitting = false);
       _showMessage('Jadwal bentrok: ${error.message}');
@@ -235,8 +319,9 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
     _finishSubmit();
     _showMessage(
       'Jadwal ${jadwal.mataKuliah.nama} untuk ${jadwal.kelas.nama} '
-      'berhasil disimpan.',
+      'berhasil ${_isEdit ? 'diperbarui' : 'disimpan'}.',
     );
+    if (_isEdit && context.canPop()) context.pop(true);
   }
 
   void _finishSubmit() {
@@ -258,6 +343,14 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _back() {
+    if (_isEdit && context.canPop()) {
+      context.pop(false);
+    } else {
+      context.go(AdminRoutePaths.dataAkademik);
+    }
   }
 
   String? _validateKelas(KelasKuliah? kelas) {
@@ -389,9 +482,9 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
                             color: colorScheme.onPrimary,
                           ),
                         )
-                      : const Text(
-                          'Simpan Jadwal',
-                          style: TextStyle(
+                      : Text(
+                          _isEdit ? 'Simpan Perubahan' : 'Simpan Jadwal',
+                          style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                           ),
@@ -413,13 +506,13 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
           IconButton(
             icon: const Icon(PhosphorIconsRegular.arrowLeft),
             color: AppColors.gownNavy,
-            onPressed: () => context.go(AdminRoutePaths.dataAkademik),
+            onPressed: _back,
             tooltip: 'Kembali',
           ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              'Tambah Jadwal Baru',
+              _isEdit ? 'Edit Jadwal' : 'Tambah Jadwal Baru',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleLarge

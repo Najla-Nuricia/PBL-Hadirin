@@ -8,6 +8,7 @@ import '../pages/admin/data_academic_page.dart';
 import '../pages/admin/dosen_list_page.dart';
 import '../pages/admin/jadwal_list_page.dart';
 import '../pages/admin/kelas_list_page.dart';
+import '../pages/admin/mahasiswa_list_page.dart';
 import '../pages/admin/mata_kuliah_list_page.dart';
 import '../pages/admin/tahun_ajaran_list_page.dart';
 import '../pages/admin/whitelist_nim_page.dart';
@@ -81,6 +82,10 @@ GoRouter createAdminRouter({bool showOnboarding = false}) => GoRouter(
     GoRoute(
       path: AdminRoutePaths.dosen,
       builder: (context, state) => const DosenListPage(),
+    ),
+    GoRoute(
+      path: AdminRoutePaths.mahasiswa,
+      builder: (context, state) => const MahasiswaListPage(),
     ),
     GoRoute(
       path: AdminRoutePaths.mataKuliah,

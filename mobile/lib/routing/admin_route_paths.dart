@@ -14,6 +14,7 @@ abstract final class AdminRoutePaths {
   static const tambahRuangan = '/admin/ruangan/tambah';
   static const dosen = '/admin/dosen';
   static const tambahDosen = '/admin/dosen/tambah';
+  static const mahasiswa = '/admin/mahasiswa';
   static const mataKuliah = '/admin/mata-kuliah';
   static const whitelistNim = '/admin/whitelist-nim';
   static const tambahMataKuliah = '/admin/mata-kuliah/tambah';

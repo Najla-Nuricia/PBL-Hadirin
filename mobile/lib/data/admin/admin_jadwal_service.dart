@@ -115,6 +115,66 @@ class AdminJadwalService {
     }
   }
 
+  /// Update jadwal existing lewat PUT `/admin/jadwal/{id}`.
+  /// Backend memvalidasi ulang relasi dan konflik dengan mengecualikan jadwal ini.
+  Future<JadwalKuliah> updateJadwal({
+    required String id,
+    required String tahunAjaran,
+    required String kelas,
+    required String mataKuliahKode,
+    required String dosenNip,
+    required String ruanganKode,
+    required HariKuliah hari,
+    required int sesiMulai,
+    required int sesiSelesai,
+    required SemesterPeriode semester,
+  }) async {
+    final token = _requireToken();
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/admin/jadwal/${Uri.encodeComponent(id)}',
+    );
+
+    try {
+      final response = await _client
+          .put(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'tahun_ajaran': tahunAjaran,
+              'kelas': kelas,
+              'mata_kuliah_kode': mataKuliahKode,
+              'dosen_nip': dosenNip,
+              'ruangan_kode': ruanganKode,
+              'hari': hari.name,
+              'sesi_mulai': sesiMulai,
+              'sesi_selesai': sesiSelesai,
+              'semester': semester.name,
+            }),
+          )
+          .timeout(_timeout);
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = decoded['data'];
+        if (data is Map<String, dynamic>) {
+          return JadwalKuliah.fromAdminApiJson(data);
+        }
+        throw const AdminRemoteApiException(
+          'Respons backend tidak berisi data jadwal.',
+        );
+      }
+
+      throw _errorFrom(response, 'Gagal memperbarui jadwal admin.');
+    } on AdminRemoteApiException {
+      rethrow;
+    } catch (_) {
+      throw _connectionError();
+    }
+  }
+
   String _requireToken() {
     final token = _tokenProvider();
     if (token == null || token.isEmpty) {

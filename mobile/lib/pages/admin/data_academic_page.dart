@@ -24,6 +24,9 @@ void _openModule(BuildContext context, String title) {
     case 'Dosen':
       context.go(AdminRoutePaths.dosen);
       break;
+    case 'Mahasiswa':
+      context.go(AdminRoutePaths.mahasiswa);
+      break;
     case 'Whitelist NIM':
       context.go(AdminRoutePaths.whitelistNim);
       break;
@@ -60,6 +63,11 @@ class DataAcademicPage extends StatelessWidget {
       icon: PhosphorIconsRegular.usersThree,
       title: 'Kelas',
       subtitle: 'Kelola data kelas per program studi',
+    ),
+    (
+      icon: PhosphorIconsRegular.userCircle,
+      title: 'Mahasiswa',
+      subtitle: 'Edit dan hapus data mahasiswa',
     ),
     (
       icon: PhosphorIconsRegular.door,
