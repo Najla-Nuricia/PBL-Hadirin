@@ -506,7 +506,25 @@ class JadwalRepository extends ChangeNotifier {
   /// Throws [JadwalConflictException] when the room, lecturer, or class is
   /// already booked in an overlapping session.
   void add(JadwalKuliah jadwal) {
+    _assertNoConflict(jadwal);
+    _items.add(jadwal);
+    notifyListeners();
+  }
+
+  /// Update jadwal dummy; jadwal yang sedang diedit tidak dihitung sebagai konflik.
+  void update(String id, JadwalKuliah jadwal) {
+    final index = _items.indexWhere((item) => item.id == id);
+    if (index < 0) {
+      throw JadwalConflictException('Jadwal yang diedit tidak ditemukan.');
+    }
+    _assertNoConflict(jadwal, excludeId: id);
+    _items[index] = jadwal;
+    notifyListeners();
+  }
+
+  void _assertNoConflict(JadwalKuliah jadwal, {String? excludeId}) {
     for (final existing in _items) {
+      if (existing.id == excludeId) continue;
       if (!existing.overlapsWith(jadwal)) continue;
       final waktu =
           '${existing.hari.label}, ${existing.rentangWaktu} '
@@ -527,8 +545,6 @@ class JadwalRepository extends ChangeNotifier {
         );
       }
     }
-    _items.add(jadwal);
-    notifyListeners();
   }
 
   String generateId() => 'jadwal-${_nextId++}';

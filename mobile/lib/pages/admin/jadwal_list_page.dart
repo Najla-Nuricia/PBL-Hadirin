@@ -8,6 +8,7 @@ import '../../data/admin/jadwal.dart';
 import '../../data/admin/tahun_ajaran.dart';
 import '../../routing/admin_route_paths.dart';
 import '../../widgets/widgets.dart';
+import 'tambah_jadwal_page.dart';
 import 'widgets/jadwal_form_widgets.dart';
 
 typedef _JadwalFilter = ({
@@ -88,6 +89,23 @@ class _JadwalListPageState extends State<JadwalListPage> {
     await _fetchRemoteJadwal();
   }
 
+  Future<void> _openForm(JadwalKuliah item) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => TambahJadwalPage(
+          initialItem: item,
+          service: widget.service,
+        ),
+      ),
+    );
+    if (saved != true || !mounted) return;
+    if (_usesRemote) {
+      await _refreshRemoteJadwal();
+    } else {
+      setState(() {});
+    }
+  }
+
   static _JadwalFilter _defaultFilter() {
     final tahunAjaranList = tahunAjaranRepository.getAll();
     final aktif = tahunAjaranList.where(
@@ -159,7 +177,11 @@ class _JadwalListPageState extends State<JadwalListPage> {
                           semester: _appliedFilter.semester,
                           kelasNama: _appliedFilter.kelas.nama,
                         );
-                        return _buildScheduleList(colorScheme, jadwalList);
+                        return _buildScheduleList(
+                          colorScheme,
+                          jadwalList,
+                          onEdit: _openForm,
+                        );
                       },
                     ),
             ),
@@ -199,6 +221,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
         _remoteJadwal,
         isLoading: _isRemoteLoading,
         errorMessage: _remoteError,
+        onEdit: _openForm,
       ),
     );
   }
@@ -208,6 +231,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
     List<JadwalKuliah> jadwalList, {
     bool isLoading = false,
     String? errorMessage,
+    required void Function(JadwalKuliah) onEdit,
   }) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -240,6 +264,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
                   jadwalList: jadwalList
                       .where((item) => item.hari == hari)
                       .toList(),
+                  onEdit: onEdit,
                 ),
                 const SizedBox(height: 10),
               ],
@@ -482,10 +507,15 @@ class _SemesterSwitcher extends StatelessWidget {
 }
 
 class _HariSection extends StatelessWidget {
-  const _HariSection({required this.hari, required this.jadwalList});
+  const _HariSection({
+    required this.hari,
+    required this.jadwalList,
+    required this.onEdit,
+  });
 
   final HariKuliah hari;
   final List<JadwalKuliah> jadwalList;
+  final void Function(JadwalKuliah) onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -516,7 +546,10 @@ class _HariSection extends StatelessWidget {
           for (var index = 0; index < jadwalList.length; index++) ...[
             if (index > 0)
               Divider(height: 1, color: colorScheme.outlineVariant),
-            _JadwalTile(jadwal: jadwalList[index]),
+            _JadwalTile(
+              jadwal: jadwalList[index],
+              onEdit: () => onEdit(jadwalList[index]),
+            ),
           ],
         ],
       ),
@@ -525,9 +558,10 @@ class _HariSection extends StatelessWidget {
 }
 
 class _JadwalTile extends StatelessWidget {
-  const _JadwalTile({required this.jadwal});
+  const _JadwalTile({required this.jadwal, required this.onEdit});
 
   final JadwalKuliah jadwal;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -539,13 +573,31 @@ class _JadwalTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            jadwal.mataKuliah.nama,
-            style: TextStyle(
-              color: colorScheme.onSurface,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  jadwal.mataKuliah.nama,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: onEdit,
+                tooltip: 'Edit jadwal',
+                icon: Icon(
+                  PhosphorIconsRegular.pencilSimple,
+                  size: 18,
+                  color: colorScheme.primary,
+                ),
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
           ),
           const SizedBox(height: 4),
           Row(
