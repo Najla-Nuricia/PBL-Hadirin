@@ -69,10 +69,6 @@ class _LecturerLoginPageState extends ConsumerState<LecturerLoginPage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _showForgotPasswordUnavailable() {
-    _showMessage('Fitur lupa kata sandi belum tersedia.');
-  }
-
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
@@ -128,16 +124,6 @@ class _LecturerLoginPageState extends ConsumerState<LecturerLoginPage> {
                         validator: (value) => (value ?? '').isEmpty
                             ? 'Password wajib diisi.'
                             : null,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: _isSubmitting
-                              ? null
-                              : _showForgotPasswordUnavailable,
-                          child: const Text('Lupa kata sandi?'),
-                        ),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       AuthPrimaryButton(

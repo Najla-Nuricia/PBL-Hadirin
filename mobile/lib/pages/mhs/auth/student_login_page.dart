@@ -66,14 +66,6 @@ class _StudentLoginPageState extends State<StudentLoginPage> {
     }
   }
 
-  void _showForgotPasswordUnavailable() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Fitur lupa kata sandi belum tersedia.')),
-      );
-  }
-
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
@@ -127,14 +119,6 @@ class _StudentLoginPageState extends State<StudentLoginPage> {
                         validator: (value) => (value ?? '').isEmpty
                             ? 'Password wajib diisi.'
                             : null,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: _showForgotPasswordUnavailable,
-                          child: const Text('Lupa kata sandi?'),
-                        ),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       AuthPrimaryButton(
