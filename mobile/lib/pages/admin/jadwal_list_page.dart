@@ -106,6 +106,60 @@ class _JadwalListPageState extends State<JadwalListPage> {
     }
   }
 
+  Future<void> _delete(JadwalKuliah item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus jadwal?'),
+        content: Text(
+          'Jadwal ${item.mataKuliah.nama} untuk kelas ${item.kelas.nama} '
+          '(${item.hari.label}, ${item.rentangWaktu}) akan dihapus. Sesi '
+          'presensi dan seluruh kehadiran terkait ikut terhapus dan tidak '
+          'dapat dikembalikan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final message = _usesRemote
+          ? await _service.deleteJadwal(item.id)
+          : 'Jadwal berhasil dihapus.';
+      if (!mounted) return;
+      if (!_usesRemote) jadwalRepository.remove(item.id);
+      _showMessage(message);
+      if (_usesRemote) {
+        await _refreshRemoteJadwal();
+      } else {
+        setState(() {});
+      }
+    } on AdminRemoteApiException catch (error) {
+      if (!mounted) return;
+      _showMessage(error.message);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
+  }
+
   static _JadwalFilter _defaultFilter() {
     final tahunAjaranList = tahunAjaranRepository.getAll();
     final aktif = tahunAjaranList.where(
@@ -181,6 +235,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
                           colorScheme,
                           jadwalList,
                           onEdit: _openForm,
+                          onDelete: _delete,
                         );
                       },
                     ),
@@ -222,6 +277,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
         isLoading: _isRemoteLoading,
         errorMessage: _remoteError,
         onEdit: _openForm,
+        onDelete: _delete,
       ),
     );
   }
@@ -232,6 +288,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
     bool isLoading = false,
     String? errorMessage,
     required void Function(JadwalKuliah) onEdit,
+    required void Function(JadwalKuliah) onDelete,
   }) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -265,6 +322,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
                       .where((item) => item.hari == hari)
                       .toList(),
                   onEdit: onEdit,
+                  onDelete: onDelete,
                 ),
                 const SizedBox(height: 10),
               ],
@@ -511,11 +569,13 @@ class _HariSection extends StatelessWidget {
     required this.hari,
     required this.jadwalList,
     required this.onEdit,
+    required this.onDelete,
   });
 
   final HariKuliah hari;
   final List<JadwalKuliah> jadwalList;
   final void Function(JadwalKuliah) onEdit;
+  final void Function(JadwalKuliah) onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -549,6 +609,7 @@ class _HariSection extends StatelessWidget {
             _JadwalTile(
               jadwal: jadwalList[index],
               onEdit: () => onEdit(jadwalList[index]),
+              onDelete: () => onDelete(jadwalList[index]),
             ),
           ],
         ],
@@ -558,10 +619,15 @@ class _HariSection extends StatelessWidget {
 }
 
 class _JadwalTile extends StatelessWidget {
-  const _JadwalTile({required this.jadwal, required this.onEdit});
+  const _JadwalTile({
+    required this.jadwal,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final JadwalKuliah jadwal;
   final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -592,6 +658,18 @@ class _JadwalTile extends StatelessWidget {
                   PhosphorIconsRegular.pencilSimple,
                   size: 18,
                   color: colorScheme.primary,
+                ),
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+              ),
+              IconButton(
+                onPressed: onDelete,
+                tooltip: 'Hapus jadwal',
+                icon: Icon(
+                  PhosphorIconsRegular.trash,
+                  size: 18,
+                  color: colorScheme.error,
                 ),
                 constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                 padding: EdgeInsets.zero,
