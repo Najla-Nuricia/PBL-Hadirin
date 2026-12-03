@@ -18,9 +18,6 @@ class RiwayatPage extends StatefulWidget {
 }
 
 class _RiwayatPageState extends State<RiwayatPage> {
-  static const _semesters = ['Ganjil 2026/2027', 'Genap 2025/2026'];
-
-  String _selectedSemester = 'Ganjil 2026/2027';
   AttendanceStatus? _selectedStatus;
   List<StudentAttendanceRecord> _records = const [];
   StudentAttendanceSummary _summary = const StudentAttendanceSummary(
@@ -121,10 +118,6 @@ class _RiwayatPageState extends State<RiwayatPage> {
                       AppErrorState(message: _loadError!, onRetry: _loadData)
                     else ...[
                       _SummaryCard(
-                        semesters: _semesters,
-                        selectedSemester: _selectedSemester,
-                        onSemesterChanged: (value) =>
-                            setState(() => _selectedSemester = value),
                         summary: _summary,
                       ),
                       const SizedBox(height: AppSpacing.lg),
@@ -166,16 +159,8 @@ class _RiwayatPageState extends State<RiwayatPage> {
 }
 
 class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({
-    required this.semesters,
-    required this.selectedSemester,
-    required this.onSemesterChanged,
-    required this.summary,
-  });
+  const _SummaryCard({required this.summary});
 
-  final List<String> semesters;
-  final String selectedSemester;
-  final ValueChanged<String> onSemesterChanged;
   final StudentAttendanceSummary summary;
 
   @override
@@ -204,65 +189,21 @@ class _SummaryCard extends StatelessWidget {
                 AppSpacing.md,
                 AppSpacing.sm,
               ),
-              child: Row(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '$percent%',
-                          style: text.displaySmall?.copyWith(
-                            color: AppColors.brand700,
-                            height: 1,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'kehadiran semester ini',
-                          style: text.bodySmall?.copyWith(
-                            color: AppColors.inkMuted,
-                          ),
-                        ),
-                      ],
+                  Text(
+                    '$percent%',
+                    style: text.displaySmall?.copyWith(
+                      color: AppColors.brand700,
+                      height: 1,
                     ),
                   ),
-                  PopupMenuButton<String>(
-                    initialValue: selectedSemester,
-                    onSelected: onSemesterChanged,
-                    tooltip: 'Pilih semester',
-                    position: PopupMenuPosition.under,
-                    itemBuilder: (context) => [
-                      for (final semester in semesters)
-                        PopupMenuItem(value: semester, child: Text(semester)),
-                    ],
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 40),
-                      padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.8),
-                        borderRadius: AppRadius.pill,
-                        border: Border.all(color: AppColors.lineStrong),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            selectedSemester,
-                            style: text.labelMedium?.tabular.copyWith(
-                              color: AppColors.ink,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(
-                            PhosphorIconsRegular.caretDown,
-                            size: 14,
-                            color: AppColors.inkMuted,
-                          ),
-                        ],
-                      ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'kehadiran semester ini',
+                    style: text.bodySmall?.copyWith(
+                      color: AppColors.inkMuted,
                     ),
                   ),
                 ],

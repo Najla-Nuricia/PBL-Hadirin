@@ -269,11 +269,15 @@ class _JadwalListPageState extends State<JadwalListPage> {
   }
 
   Widget _buildRemoteBody(ColorScheme colorScheme) {
+    final jadwalForSemester = _remoteJadwal
+        .where((item) => item.semester == _appliedFilter.semester)
+        .toList(growable: false);
+
     return RefreshIndicator(
       onRefresh: _refreshRemoteJadwal,
       child: _buildScheduleList(
         colorScheme,
-        _remoteJadwal,
+        jadwalForSemester,
         isLoading: _isRemoteLoading,
         errorMessage: _remoteError,
         onEdit: _openForm,
