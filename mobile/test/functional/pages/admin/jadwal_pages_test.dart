@@ -208,6 +208,90 @@ void main() {
       expect(find.text('Ruang J301'), findsOneWidget);
       expect(find.text('Budi Santoso, S.T., M.T.'), findsOneWidget);
     });
+
+    testWidgets('filters remote results by the selected semester', (
+      tester,
+    ) async {
+      adminAuthRepository.currentAccessToken = 'jwt-admin';
+      addTearDown(adminAuthRepository.logout);
+
+      final requestedSemesters = <String?>[];
+      final service = AdminJadwalService(
+        tokenProvider: () => 'jwt-admin',
+        httpClient: MockClient((request) async {
+          requestedSemesters.add(request.url.queryParameters['semester']);
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {
+                  'id': 'jadwal-ganjil',
+                  'tahun_ajaran': '2026/2027',
+                  'semester': 'ganjil',
+                  'hari': 'senin',
+                  'sesi_mulai': 2,
+                  'sesi_selesai': 3,
+                  'jam_mulai': '07:50',
+                  'jam_selesai': '09:30',
+                  'mata_kuliah_kode': 'TI501',
+                  'matkul_nama': 'Jadwal Semester Ganjil',
+                  'sks': 3,
+                  'dosen_nip': '198501012010121001',
+                  'dosen_nama': 'Dosen Ganjil',
+                  'program_studi_kode': 'D4-TI',
+                  'prodi_nama': 'D4 Teknik Informatika',
+                  'kelas_nama': 'TI-3A',
+                  'kelas_tingkat': 3,
+                  'ruangan_kode': 'J301',
+                  'ruangan_nama': 'Ruang J301',
+                },
+                {
+                  'id': 'jadwal-genap',
+                  'tahun_ajaran': '2026/2027',
+                  'semester': 'genap',
+                  'hari': 'senin',
+                  'sesi_mulai': 2,
+                  'sesi_selesai': 3,
+                  'jam_mulai': '07:50',
+                  'jam_selesai': '09:30',
+                  'mata_kuliah_kode': 'TI601',
+                  'matkul_nama': 'Jadwal Semester Genap',
+                  'sks': 3,
+                  'dosen_nip': '198703152012122002',
+                  'dosen_nama': 'Dosen Genap',
+                  'program_studi_kode': 'D4-TI',
+                  'prodi_nama': 'D4 Teknik Informatika',
+                  'kelas_nama': 'TI-3A',
+                  'kelas_tingkat': 3,
+                  'ruangan_kode': 'J302',
+                  'ruangan_nama': 'Ruang J302',
+                },
+              ],
+              'total': 2,
+              'filters': {},
+            }),
+            200,
+            headers: {'Content-Type': 'application/json'},
+          );
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(home: JadwalListPage(service: service)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Jadwal Semester Ganjil'), findsOneWidget);
+      expect(find.text('Jadwal Semester Genap'), findsNothing);
+
+      await tester.tap(find.text('Genap'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tampilkan Jadwal'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Jadwal Semester Ganjil'), findsNothing);
+      expect(find.text('Jadwal Semester Genap'), findsOneWidget);
+      expect(requestedSemesters, ['ganjil', 'genap']);
+    });
   });
 
   group('Tambah Jadwal Baru', () {
