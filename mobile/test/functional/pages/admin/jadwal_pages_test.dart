@@ -292,6 +292,98 @@ void main() {
       expect(find.text('Jadwal Semester Genap'), findsOneWidget);
       expect(requestedSemesters, ['ganjil', 'genap']);
     });
+
+    testWidgets('loads newly created kelas from database into filter dropdown', (
+      tester,
+    ) async {
+      adminAuthRepository.currentAccessToken = 'jwt-admin';
+      addTearDown(adminAuthRepository.logout);
+
+      final masterClient = MockClient((request) async {
+        if (request.url.path == '/admin/tahun-ajaran') {
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {
+                  'id': 'ta-1',
+                  'tahun': '2026/2027',
+                  'status': 'aktif',
+                  'semester_ganjil': true,
+                  'semester_genap': true,
+                },
+              ],
+            }),
+            200,
+            headers: {'Content-Type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/kelas') {
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {
+                  'id': 'k-1',
+                  'nama': 'TI-3A',
+                  'tingkat': 3,
+                  'program_studi_kode': 'D4-TI',
+                },
+                {
+                  'id': 'k-new',
+                  'nama': 'TI-3Z',
+                  'tingkat': 3,
+                  'program_studi_kode': 'D4-TI',
+                },
+              ],
+            }),
+            200,
+            headers: {'Content-Type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode({'data': []}),
+          200,
+          headers: {'Content-Type': 'application/json'},
+        );
+      });
+
+      final optionsService = AdminJadwalOptionsService(
+        masterData: AdminMasterDataService(
+          tokenProvider: () => 'jwt-admin',
+          httpClient: masterClient,
+        ),
+      );
+      final requestedClasses = <String?>[];
+      final service = AdminJadwalService(
+        tokenProvider: () => 'jwt-admin',
+        httpClient: MockClient((request) async {
+          requestedClasses.add(request.url.queryParameters['kelas']);
+          return http.Response(
+            jsonEncode({'data': [], 'total': 0, 'filters': {}}),
+            200,
+            headers: {'Content-Type': 'application/json'},
+          );
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JadwalListPage(
+            service: service,
+            optionsService: optionsService,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await pickFromDropdown(
+        tester,
+        field: find.byType(DropdownButtonFormField<KelasKuliah>),
+        option: 'TI-3Z',
+      );
+      await tapVisible(tester, find.text('Tampilkan Jadwal'));
+
+      expect(requestedClasses.last, 'TI-3Z');
+    });
   });
 
   group('Tambah Jadwal Baru', () {

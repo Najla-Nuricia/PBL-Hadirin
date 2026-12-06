@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../api_config.dart';
@@ -54,8 +55,16 @@ class AdminMasterDataService {
 
   static const _timeout = Duration(seconds: 8);
 
+  /// Bertambah setiap kali master data tahun ajaran / kelas berubah di server
+  /// agar halaman lain (seperti filter Lihat Jadwal) otomatis memuat ulang opsi.
+  final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
   final http.Client _client;
   final String? Function() _tokenProvider;
+
+  void _notifyRevision() {
+    revision.value++;
+  }
 
   Future<List<TahunAjaran>> listTahunAjaran({String? search}) async {
     final query = <String, String>{};
@@ -95,7 +104,9 @@ class AdminMasterDataService {
       ),
       expectedStatus: 201,
     );
-    return _tahunFromJson(_objectData(response));
+    final created = _tahunFromJson(_objectData(response));
+    _notifyRevision();
+    return created;
   }
 
   Future<TahunAjaran> updateTahunAjaran({
@@ -121,7 +132,9 @@ class AdminMasterDataService {
         }),
       ),
     );
-    return _tahunFromJson(_objectData(response));
+    final updated = _tahunFromJson(_objectData(response));
+    _notifyRevision();
+    return updated;
   }
 
   Future<void> deleteTahunAjaran(String id) async {
@@ -131,6 +144,7 @@ class AdminMasterDataService {
         headers: _authHeaders(),
       ),
     );
+    _notifyRevision();
   }
 
   Future<List<MataKuliah>> listMataKuliah({String? search}) async {
@@ -471,7 +485,9 @@ class AdminMasterDataService {
       ),
       expectedStatus: 201,
     );
-    return Kelas.fromAdminApiJson(_objectData(response));
+    final created = Kelas.fromAdminApiJson(_objectData(response));
+    _notifyRevision();
+    return created;
   }
 
   Future<Kelas> updateKelas({
@@ -497,7 +513,9 @@ class AdminMasterDataService {
         )),
       ),
     );
-    return Kelas.fromAdminApiJson(_objectData(response));
+    final updated = Kelas.fromAdminApiJson(_objectData(response));
+    _notifyRevision();
+    return updated;
   }
 
   Future<String> deleteKelas(String id) async {
@@ -507,6 +525,7 @@ class AdminMasterDataService {
         headers: _authHeaders(),
       ),
     );
+    _notifyRevision();
     return _message(response, 'Kelas berhasil dihapus.');
   }
 

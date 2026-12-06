@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../data/admin/admin_auth_repository.dart';
+import '../../data/admin/admin_jadwal_options_service.dart';
 import '../../data/admin/admin_jadwal_service.dart';
+import '../../data/admin/admin_master_data_service.dart';
 import '../../data/admin/jadwal.dart';
 import '../../data/admin/tahun_ajaran.dart';
 import '../../routing/admin_route_paths.dart';
@@ -18,10 +20,13 @@ typedef _JadwalFilter = ({
 });
 
 class JadwalListPage extends StatefulWidget {
-  const JadwalListPage({super.key, this.service});
+  const JadwalListPage({super.key, this.service, this.optionsService});
 
   /// Service opsional untuk pengujian; default memakai backend Hadirin.
   final AdminJadwalService? service;
+
+  /// Sumber opsi filter tahun ajaran & kelas; default memakai master data backend.
+  final AdminJadwalOptionsService? optionsService;
 
   @override
   State<JadwalListPage> createState() => _JadwalListPageState();
@@ -32,22 +37,157 @@ class _JadwalListPageState extends State<JadwalListPage> {
   late String _tahunAjaran = _appliedFilter.tahunAjaran;
   late SemesterPeriode _semester = _appliedFilter.semester;
   late int _tingkat = _appliedFilter.kelas.tingkat;
-  late KelasKuliah _kelas = _appliedFilter.kelas;
+  KelasKuliah? _kelas = _defaultFilter().kelas;
   bool _isFilterExpanded = true;
 
+  List<TahunAjaran>? _remoteTahunAjaran;
+  List<KelasKuliah>? _remoteKelas;
   List<JadwalKuliah> _remoteJadwal = const [];
   bool _isRemoteLoading = false;
   String? _remoteError;
 
   AdminJadwalService get _service => widget.service ?? adminJadwalService;
+  AdminJadwalOptionsService get _optionsService =>
+      widget.optionsService ?? adminJadwalOptionsService;
   bool get _usesRemote => adminAuthRepository.hasRemoteSession;
+
+  List<String> get _tahunAjaranOptions {
+    final remote = _remoteTahunAjaran;
+    if (remote != null && remote.isNotEmpty) {
+      return [for (final item in remote) item.tahun];
+    }
+    return [for (final item in tahunAjaranRepository.getAll()) item.tahun];
+  }
+
+  List<int> get _tingkatOptions {
+    final remote = _remoteKelas;
+    if (remote != null && remote.isNotEmpty) {
+      final levels = {for (final item in remote) item.tingkat}.toList()..sort();
+      return levels;
+    }
+    return JadwalMasterData.tingkat;
+  }
+
+  List<KelasKuliah> _kelasOptionsFor(int tingkat) {
+    final remote = _remoteKelas;
+    if (remote != null) {
+      return remote.where((item) => item.tingkat == tingkat).toList();
+    }
+    return JadwalMasterData.kelasByTingkat(tingkat);
+  }
 
   @override
   void initState() {
     super.initState();
+    adminMasterDataService.revision.addListener(_onMasterDataChanged);
     _isRemoteLoading = _usesRemote;
     if (_usesRemote) {
-      _fetchRemoteJadwal();
+      _loadRemotePage();
+    }
+  }
+
+  @override
+  void dispose() {
+    adminMasterDataService.revision.removeListener(_onMasterDataChanged);
+    super.dispose();
+  }
+
+  void _onMasterDataChanged() {
+    if (_usesRemote && mounted) {
+      _loadFilterOptions();
+    }
+  }
+
+  Future<void> _loadRemotePage() async {
+    await _loadFilterOptions();
+    if (!mounted) return;
+    await _fetchRemoteJadwal();
+  }
+
+  Future<void> _loadFilterOptions() async {
+    if (!_usesRemote) return;
+    try {
+      final options = await _optionsService.load();
+      if (!mounted) return;
+      final tahunList = options.tahunAjaran;
+      final selectedTahun = tahunList.any((t) => t.tahun == _tahunAjaran)
+          ? _tahunAjaran
+          : tahunList
+                    .where((t) => t.status == TahunAjaranStatus.aktif)
+                    .firstOrNull
+                    ?.tahun ??
+                tahunList.firstOrNull?.tahun ??
+                _tahunAjaran;
+      final kelasList = await _optionsService.loadKelas(selectedTahun);
+      if (!mounted) return;
+      setState(() {
+        _remoteTahunAjaran = tahunList;
+        _tahunAjaran = selectedTahun;
+        _applyLoadedKelas(kelasList);
+        _syncAppliedFilterToOptions();
+      });
+    } on AdminRemoteApiException {
+      // Tetap gunakan opsi saat ini / fallback jika gagal memuat opsi filter.
+    } catch (_) {
+      // Abaikan kegagalan jaringan saat memuat opsi; daftar jadwal tetap jalan.
+    }
+  }
+
+  Future<void> _loadKelasForTahun(String tahun) async {
+    if (!_usesRemote) return;
+    try {
+      final kelasList = await _optionsService.loadKelas(tahun);
+      if (!mounted) return;
+      setState(() {
+        _applyLoadedKelas(kelasList);
+      });
+    } on AdminRemoteApiException {
+      // Biarkan daftar kelas terakhir jika request gagal.
+    } catch (_) {
+      // Abaikan kegagalan jaringan sementara.
+    }
+  }
+
+  void _applyLoadedKelas(List<KelasKuliah> kelasList) {
+    _remoteKelas = kelasList;
+    if (kelasList.isEmpty) {
+      _kelas = null;
+      return;
+    }
+    final tingkatOptions = {for (final k in kelasList) k.tingkat}.toList()..sort();
+    if (!tingkatOptions.contains(_tingkat)) {
+      _tingkat = tingkatOptions.first;
+    }
+    final matching = kelasList.where((k) => k.tingkat == _tingkat).toList();
+    if (matching.isEmpty) {
+      _kelas = null;
+      return;
+    }
+    final currentName = _kelas?.nama;
+    _kelas = matching.firstWhere(
+      (k) => k.nama == currentName,
+      orElse: () => matching.first,
+    );
+  }
+
+  void _syncAppliedFilterToOptions() {
+    final matchingTahun = _tahunAjaranOptions.contains(_appliedFilter.tahunAjaran)
+        ? _appliedFilter.tahunAjaran
+        : _tahunAjaran;
+    final currentKelas = _kelas;
+    if (currentKelas != null) {
+      final remote = _remoteKelas;
+      final syncedKelas = remote != null && remote.isNotEmpty
+          ? remote.firstWhere(
+              (k) => k.nama == _appliedFilter.kelas.nama,
+              orElse: () => currentKelas,
+            )
+          : currentKelas;
+      _appliedFilter = (
+        tahunAjaran: matchingTahun,
+        semester: _appliedFilter.semester,
+        kelas: syncedKelas,
+      );
     }
   }
 
@@ -86,6 +226,8 @@ class _JadwalListPageState extends State<JadwalListPage> {
       _isRemoteLoading = true;
       _remoteError = null;
     });
+    await _loadFilterOptions();
+    if (!mounted) return;
     await _fetchRemoteJadwal();
   }
 
@@ -183,11 +325,16 @@ class _JadwalListPageState extends State<JadwalListPage> {
   }
 
   void _applyFilter() {
+    final selectedKelas = _kelas;
+    if (selectedKelas == null) {
+      _showMessage('Belum ada kelas pada tahun ajaran ini.');
+      return;
+    }
     setState(() {
       _appliedFilter = (
         tahunAjaran: _tahunAjaran,
         semester: _semester,
-        kelas: _kelas,
+        kelas: selectedKelas,
       );
     });
     if (_usesRemote) {
@@ -195,11 +342,20 @@ class _JadwalListPageState extends State<JadwalListPage> {
     }
   }
 
+  void _changeTahunAjaran(String? tahun) {
+    if (tahun == null || tahun == _tahunAjaran) return;
+    setState(() => _tahunAjaran = tahun);
+    if (_usesRemote) {
+      _loadKelasForTahun(tahun);
+    }
+  }
+
   void _changeTingkat(int? tingkat) {
     if (tingkat == null || tingkat == _tingkat) return;
+    final options = _kelasOptionsFor(tingkat);
     setState(() {
       _tingkat = tingkat;
-      _kelas = JadwalMasterData.kelasByTingkat(tingkat).first;
+      _kelas = options.isNotEmpty ? options.first : null;
     });
   }
 
@@ -258,11 +414,20 @@ class _JadwalListPageState extends State<JadwalListPage> {
             tooltip: 'Kembali',
           ),
           const SizedBox(width: AppSpacing.sm),
-          Text(
-            'Daftar Jadwal',
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(color: AppColors.gownNavy),
+          Expanded(
+            child: Text(
+              'Daftar Jadwal',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(color: AppColors.gownNavy),
+            ),
           ),
+          if (_usesRemote)
+            IconButton(
+              icon: const Icon(PhosphorIconsRegular.arrowsClockwise),
+              color: AppColors.gownNavy,
+              onPressed: _isRemoteLoading ? null : _refreshRemoteJadwal,
+              tooltip: 'Muat ulang',
+            ),
         ],
       ),
     );
@@ -368,9 +533,21 @@ class _JadwalListPageState extends State<JadwalListPage> {
   }
 
   Widget _buildFilterCard(ColorScheme colorScheme) {
-    final tahunAjaranOptions = [
-      for (final item in tahunAjaranRepository.getAll()) item.tahun,
-    ];
+    final tahunAjaranOptions = _tahunAjaranOptions;
+    final selectedTahun = tahunAjaranOptions.contains(_tahunAjaran)
+        ? _tahunAjaran
+        : (tahunAjaranOptions.isNotEmpty ? tahunAjaranOptions.first : null);
+    final tingkatOptions = _tingkatOptions;
+    final selectedTingkat = tingkatOptions.contains(_tingkat)
+        ? _tingkat
+        : (tingkatOptions.isNotEmpty ? tingkatOptions.first : null);
+    final kelasOptions = selectedTingkat != null
+        ? _kelasOptionsFor(selectedTingkat)
+        : const <KelasKuliah>[];
+    final selectedKelas =
+        _kelas != null && kelasOptions.any((k) => k.nama == _kelas!.nama)
+        ? kelasOptions.firstWhere((k) => k.nama == _kelas!.nama)
+        : (kelasOptions.isNotEmpty ? kelasOptions.first : null);
 
     return JadwalSectionCard(
       icon: PhosphorIconsRegular.funnel,
@@ -389,14 +566,13 @@ class _JadwalListPageState extends State<JadwalListPage> {
                   children: [
                     const JadwalFieldLabel(label: 'Tahun Ajaran'),
                     JadwalDropdownField<String>(
-                      value: _tahunAjaran,
+                      key: ValueKey(
+                        'ta-filter-${tahunAjaranOptions.join("|")}-$selectedTahun',
+                      ),
+                      value: selectedTahun,
                       items: tahunAjaranOptions,
                       itemLabel: (tahun) => tahun,
-                      onChanged: (tahun) {
-                        if (tahun != null) {
-                          setState(() => _tahunAjaran = tahun);
-                        }
-                      },
+                      onChanged: _changeTahunAjaran,
                     ),
                   ],
                 ),
@@ -427,8 +603,11 @@ class _JadwalListPageState extends State<JadwalListPage> {
                   children: [
                     const JadwalFieldLabel(label: 'Tingkat'),
                     JadwalDropdownField<int>(
-                      value: _tingkat,
-                      items: JadwalMasterData.tingkat,
+                      key: ValueKey(
+                        'tingkat-filter-${tingkatOptions.join(",")}-$selectedTingkat',
+                      ),
+                      value: selectedTingkat,
+                      items: tingkatOptions,
                       itemLabel: (tingkat) => '$tingkat',
                       onChanged: _changeTingkat,
                     ),
@@ -442,9 +621,12 @@ class _JadwalListPageState extends State<JadwalListPage> {
                   children: [
                     const JadwalFieldLabel(label: 'Kelas'),
                     JadwalDropdownField<KelasKuliah>(
-                      key: ValueKey('kelas-filter-$_tingkat'),
-                      value: _kelas,
-                      items: JadwalMasterData.kelasByTingkat(_tingkat),
+                      key: ValueKey(
+                        'kelas-filter-$selectedTingkat-${kelasOptions.map((k) => k.nama).join(",")}',
+                      ),
+                      value: selectedKelas,
+                      hintText: 'Belum ada kelas',
+                      items: kelasOptions,
                       itemLabel: (kelas) => kelas.nama,
                       onChanged: (kelas) {
                         if (kelas != null) setState(() => _kelas = kelas);

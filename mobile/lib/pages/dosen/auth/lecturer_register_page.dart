@@ -82,6 +82,14 @@ class _LecturerRegisterPageState extends State<LecturerRegisterPage> {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       _showMessage('Email sudah terdaftar. Silakan login.');
+    } on LecturerRemoteApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _showMessage(error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _showMessage('Registrasi dosen gagal. Periksa koneksi internet, lalu coba lagi.');
     }
   }
 
