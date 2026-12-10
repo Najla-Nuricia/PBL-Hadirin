@@ -10,25 +10,25 @@ import 'widgets/admin_scaffold.dart';
 void _openModule(BuildContext context, String title) {
   switch (title) {
     case 'Tahun Ajaran':
-      context.go(AdminRoutePaths.tahunAjaran);
+      context.push(AdminRoutePaths.tahunAjaran);
       break;
     case 'Kelas':
-      context.go(AdminRoutePaths.kelas);
+      context.push(AdminRoutePaths.kelas);
       break;
     case 'Ruangan':
-      context.go(AdminRoutePaths.ruangan);
+      context.push(AdminRoutePaths.ruangan);
       break;
     case 'Mata Kuliah':
-      context.go(AdminRoutePaths.mataKuliah);
+      context.push(AdminRoutePaths.mataKuliah);
       break;
     case 'Dosen':
-      context.go(AdminRoutePaths.dosen);
+      context.push(AdminRoutePaths.dosen);
       break;
     case 'Mahasiswa':
-      context.go(AdminRoutePaths.mahasiswa);
+      context.push(AdminRoutePaths.mahasiswa);
       break;
     case 'Whitelist NIM':
-      context.go(AdminRoutePaths.whitelistNim);
+      context.push(AdminRoutePaths.whitelistNim);
       break;
     default:
       ScaffoldMessenger.of(context).showSnackBar(
@@ -95,13 +95,13 @@ class DataAcademicPage extends StatelessWidget {
               icon: PhosphorIconsRegular.calendarBlank,
               title: 'Daftar Jadwal',
               subtitle: 'Lihat jadwal per kelas',
-              onTap: () => context.go(AdminRoutePaths.jadwal),
+              onTap: () => context.push(AdminRoutePaths.jadwal),
             ),
             AdminListRow(
               icon: PhosphorIconsRegular.plusCircle,
               title: 'Buat jadwal',
               subtitle: 'Atur ruang dan jam kuliah',
-              onTap: () => context.go(AdminRoutePaths.tambahJadwal),
+              onTap: () => context.push(AdminRoutePaths.tambahJadwal),
             ),
           ],
         ),

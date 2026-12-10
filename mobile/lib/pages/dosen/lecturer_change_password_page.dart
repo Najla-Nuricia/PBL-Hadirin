@@ -116,7 +116,7 @@ class _LecturerChangePasswordPageState
     return Scaffold(
       appBar: LecturerAppBar(
         title: 'Ubah Kata Sandi',
-        onBack: () => context.go(LecturerRoutePaths.profil),
+        onBack: () => context.pop(),
       ),
       body: SafeArea(
         top: false,

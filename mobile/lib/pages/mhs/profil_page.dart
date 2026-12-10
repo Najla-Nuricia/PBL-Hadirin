@@ -176,8 +176,15 @@ class _ProfilPageState extends State<ProfilPage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _logout() {
-    studentAuthRepository.logout();
+  Future<void> _logout() async {
+    try {
+      await studentAuthRepository.logout();
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Gagal keluar: $error');
+      return;
+    }
+    if (!mounted) return;
     context.go(StudentRoutePaths.login);
   }
 
@@ -272,10 +279,7 @@ class _ProfilPageState extends State<ProfilPage> {
                               isLoading: _isLoadingLiveProfile,
                             ),
                             const Divider(),
-                            const _InfoRow(
-                              label: 'Peran',
-                              value: 'Mahasiswa',
-                            ),
+                            const _InfoRow(label: 'Peran', value: 'Mahasiswa'),
                           ],
                         ),
                       ),
@@ -297,10 +301,7 @@ class _ProfilPageState extends State<ProfilPage> {
                             color: AppColors.brand700,
                           ),
                         ),
-                        title: Text(
-                          'Ubah Kata Sandi',
-                          style: text.titleSmall,
-                        ),
+                        title: Text('Ubah Kata Sandi', style: text.titleSmall),
                         trailing: const Icon(
                           PhosphorIconsRegular.caretRight,
                           color: AppColors.inkFaint,

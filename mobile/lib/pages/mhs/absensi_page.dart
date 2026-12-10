@@ -206,7 +206,13 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
     final trimmed = raw.trim();
     final uri = Uri.tryParse(trimmed);
     if (uri != null && uri.hasQuery) {
-      for (final key in const ['qr_token', 'token', 'code', 'room', 'ruangan']) {
+      for (final key in const [
+        'qr_token',
+        'token',
+        'code',
+        'room',
+        'ruangan',
+      ]) {
         final value = uri.queryParameters[key]?.trim();
         if (value != null && value.isNotEmpty) return value;
       }
@@ -215,7 +221,13 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
       try {
         final decoded = jsonDecode(trimmed);
         if (decoded is Map) {
-          for (final key in const ['qr_token', 'token', 'code', 'room_code', 'ruangan_kode']) {
+          for (final key in const [
+            'qr_token',
+            'token',
+            'code',
+            'room_code',
+            'ruangan_kode',
+          ]) {
             final value = decoded[key];
             if (value is String && value.trim().isNotEmpty) {
               return value.trim();
@@ -289,8 +301,7 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
           SnackBar(
             backgroundColor: AppColors.hadir,
             content: Text(
-              roomResult['message'] as String? ??
-                  'Pintu ruangan terverifikasi! Silakan lanjut ke verifikasi wajah.',
+              roomResult['message'] as String? ?? 'Pintu ruangan terverifikasi! Silakan lanjut ke verifikasi wajah.',
             ),
           ),
         );
@@ -335,11 +346,14 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
     if (!mounted) return;
 
     final session = _selectedSession;
-    final course = (_verifiedRoomData?['matkul_nama'] as String?) ??
+    final course =
+        (_verifiedRoomData?['matkul_nama'] as String?) ??
         (session?['matkul_nama'] as String?);
-    final room = (_verifiedRoomData?['ruangan_nama'] as String?) ??
+    final room =
+        (_verifiedRoomData?['ruangan_nama'] as String?) ??
         (session?['ruangan_nama'] as String?);
-    final sessionId = (_verifiedRoomData?['sesi_presensi_id'] as String?) ??
+    final sessionId =
+        (_verifiedRoomData?['sesi_presensi_id'] as String?) ??
         (session?['sesi_presensi_id'] as String?);
 
     final result = await Navigator.of(context, rootNavigator: true)
@@ -374,11 +388,14 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
 
     return Scaffold(
       appBar: SkyAppBar(
-        leading: IconButton(
-          icon: const Icon(PhosphorIconsRegular.arrowLeft),
-          tooltip: 'Kembali',
-          onPressed: () => context.go(StudentRoutePaths.beranda),
-        ),
+        automaticallyImplyLeading: false,
+        leading: Navigator.of(context).canPop()
+            ? IconButton(
+                icon: const Icon(PhosphorIconsRegular.arrowLeft),
+                tooltip: 'Kembali',
+                onPressed: () => Navigator.of(context).maybePop(),
+              )
+            : null,
         title: const Text('Presensi'),
         actions: [
           if (receipt == null)
@@ -394,7 +411,8 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
           child: receipt != null
               ? PresensiReceipt(
                   data: receipt,
-                  fallbackCourse: (_verifiedRoomData?['matkul_nama'] as String?) ??
+                  fallbackCourse:
+                      (_verifiedRoomData?['matkul_nama'] as String?) ??
                       (_selectedSession?['matkul_nama'] as String?),
                   onDone: () => context.go(StudentRoutePaths.beranda),
                   onHistory: () => context.go(StudentRoutePaths.riwayat),
@@ -438,7 +456,8 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
                       ),
                       child: AppGradientButton(
                         onPressed: _isSubmitting ? null : _openFaceScan,
-                        icon: _verifiedRoomData != null ||
+                        icon:
+                            _verifiedRoomData != null ||
                                 !studentAuthRepository.hasRemoteSession
                             ? PhosphorIconsDuotone.userFocus
                             : PhosphorIconsRegular.lock,
@@ -462,7 +481,8 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
     return [
       const AppPageHeading(
         title: 'Presensi Perkuliahan',
-        description: 'Pindai QR pintu kelas terlebih dahulu, lalu lakukan scan wajah.',
+        description:
+            'Pindai QR pintu kelas terlebih dahulu, lalu lakukan scan wajah.',
       ),
       _buildSessionInfo(context),
       if (verifiedRoom != null) ...[

@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../api_config.dart';
+import '../auth/secure_auth_session_store.dart';
 import 'lecturer_account.dart';
+import 'lecturer_session_storage.dart';
 
 class WrongPasswordException implements Exception {
   const WrongPasswordException();
@@ -52,9 +54,23 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
   final http.Client _client;
 
   String? currentAccessToken;
+  String? currentRefreshToken;
+  DateTime? currentTokenExpiresAt;
   LecturerAccount? _currentAccount;
 
   LecturerAccount? get currentAccount => _currentAccount;
+
+  Future<void> restoreSession() async {
+    final savedSession = await LecturerSessionStorage.load();
+    if (savedSession == null) return;
+
+    _accounts[_key(savedSession.account.email)] = savedSession.account;
+    currentAccessToken = savedSession.token;
+    currentRefreshToken = savedSession.refreshToken;
+    currentTokenExpiresAt = savedSession.expiresAt;
+    _currentAccount = savedSession.account;
+    notifyListeners();
+  }
 
   bool get hasRemoteSession => useRemoteApi && currentAccessToken != null;
 
@@ -79,6 +95,10 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
     required String password,
   }) async {
     final normalizedEmail = _key(email);
+    LecturerAccount? remoteAccount;
+    String? remoteToken;
+    String? remoteRefreshToken;
+    DateTime? remoteExpiresAt;
 
     if (useRemoteApi) {
       try {
@@ -111,15 +131,13 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
               role: (data['role'] as String?) ?? 'Dosen',
               token: token,
             );
-            currentAccessToken = token;
-            _accounts[normalizedEmail] = account;
-            _currentAccount = account;
-            notifyListeners();
-            return account;
+            remoteAccount = account;
+            remoteToken = token;
+            remoteRefreshToken = data['refresh_token'] as String?;
+            remoteExpiresAt = jwtExpiresAt(token);
           }
-
           // Kredensial ditolak backend: coba akun demo agar QA offline tetap jalan.
-          if (response.statusCode == 401 ||
+          else if (response.statusCode == 401 ||
               response.statusCode == 403 ||
               response.statusCode == 422) {
             currentAccessToken = null;
@@ -143,6 +161,22 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
       }
     }
 
+    if (remoteAccount != null) {
+      await LecturerSessionStorage.save(
+        remoteAccount,
+        remoteToken,
+        refreshToken: remoteRefreshToken,
+        expiresAt: remoteExpiresAt,
+      );
+      currentAccessToken = remoteToken;
+      currentRefreshToken = remoteRefreshToken;
+      currentTokenExpiresAt = remoteExpiresAt;
+      _accounts[normalizedEmail] = remoteAccount;
+      _currentAccount = remoteAccount;
+      notifyListeners();
+      return remoteAccount;
+    }
+
     await Future<void>.delayed(latency);
     final account = _accounts[normalizedEmail];
     if (account == null || account.password != password) {
@@ -151,13 +185,22 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
       notifyListeners();
       return null;
     }
+    await LecturerSessionStorage.save(
+      account,
+      currentAccessToken,
+      refreshToken: currentRefreshToken,
+      expiresAt: currentTokenExpiresAt,
+    );
     _currentAccount = account;
     notifyListeners();
     return account;
   }
 
-  void logout() {
+  Future<void> logout() async {
+    await LecturerSessionStorage.clear();
     currentAccessToken = null;
+    currentRefreshToken = null;
+    currentTokenExpiresAt = null;
     _currentAccount = null;
     notifyListeners();
   }
@@ -175,6 +218,15 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
     }
 
     final updated = account.copyWith(password: newPassword);
+    if (_currentAccount != null && _key(_currentAccount!.email) == key) {
+      await LecturerSessionStorage.save(
+        updated,
+        currentAccessToken,
+        refreshToken: currentRefreshToken,
+        expiresAt: currentTokenExpiresAt,
+      );
+      _currentAccount = updated;
+    }
     _accounts[key] = updated;
     return updated;
   }

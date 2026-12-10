@@ -6,11 +6,13 @@ import 'package:mobile/data/dosen/dummy_lecturer_auth_repository.dart';
 import 'package:mobile/routing/lecturer_route_paths.dart';
 import 'package:mobile/routing/lecturer_router.dart';
 import 'package:mobile/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   late GoRouter router;
 
   Future<void> pumpApp(WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -102,6 +104,36 @@ void main() {
       await tapButton(tester, find.widgetWithText(FilledButton, 'Masuk'));
 
       expect(currentPath(), LecturerRoutePaths.beranda);
+      expect(find.byTooltip('Kembali'), findsNothing);
+    });
+
+    testWidgets('back from attendance list returns to its previous route', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      router.go(LecturerRoutePaths.beranda);
+      await tester.pumpAndSettle();
+      router.push(LecturerRoutePaths.daftarKehadiran);
+      await tester.pumpAndSettle();
+
+      expect(currentPath(), LecturerRoutePaths.daftarKehadiran);
+      await tapButton(tester, find.byTooltip('Kembali'));
+
+      expect(currentPath(), LecturerRoutePaths.beranda);
+    });
+
+    testWidgets('system back at the lecturer root does not exit the app', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      router.go(LecturerRoutePaths.beranda);
+      await tester.pumpAndSettle();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(currentPath(), LecturerRoutePaths.beranda);
+      expect(find.text('Jadwal Hari Ini'), findsOneWidget);
     });
 
     testWidgets('does not offer lecturer self-registration', (tester) async {

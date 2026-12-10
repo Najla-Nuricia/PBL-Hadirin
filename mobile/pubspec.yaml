@@ -47,6 +47,7 @@ dependencies:
   shared_preferences: ^2.5.5
   google_mlkit_face_detection: ^1.0.3
   phosphor_icons: 3.0.1
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:

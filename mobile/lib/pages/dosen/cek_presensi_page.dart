@@ -36,15 +36,15 @@ String _formatDate(DateTime date) =>
     '${_bulan[date.month - 1]} ${date.year}';
 
 int? _dayIndex(String? hari) => switch ((hari ?? '').trim().toLowerCase()) {
-      'senin' => 1,
-      'selasa' => 2,
-      'rabu' => 3,
-      'kamis' => 4,
-      'jumat' => 5,
-      'sabtu' => 6,
-      'minggu' => 7,
-      _ => null,
-    };
+  'senin' => 1,
+  'selasa' => 2,
+  'rabu' => 3,
+  'kamis' => 4,
+  'jumat' => 5,
+  'sabtu' => 6,
+  'minggu' => 7,
+  _ => null,
+};
 
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
@@ -102,14 +102,6 @@ class _CekPresensiPageState extends ConsumerState<CekPresensiPage> {
     }
   }
 
-  void _back() {
-    if (context.canPop()) {
-      context.pop();
-    } else {
-      context.go(LecturerRoutePaths.beranda);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final dashboardAsync = ref.watch(dosenDashboardProvider);
@@ -137,11 +129,14 @@ class _CekPresensiPageState extends ConsumerState<CekPresensiPage> {
 
     return Scaffold(
       appBar: SkyAppBar(
-        leading: IconButton(
-          tooltip: 'Kembali',
-          onPressed: _back,
-          icon: const Icon(PhosphorIconsRegular.arrowLeft),
-        ),
+        automaticallyImplyLeading: false,
+        leading: context.canPop()
+            ? IconButton(
+                tooltip: 'Kembali',
+                onPressed: () => context.pop(),
+                icon: const Icon(PhosphorIconsRegular.arrowLeft),
+              )
+            : null,
         title: const WordmarkPill(),
         actions: [
           Padding(

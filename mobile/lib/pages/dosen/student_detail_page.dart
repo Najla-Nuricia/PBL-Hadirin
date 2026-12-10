@@ -6,7 +6,6 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../data/dosen/lecturer_providers.dart';
 import '../../models/dosen/student_attendance.dart';
-import '../../routing/lecturer_route_paths.dart';
 import '../../theme/style/lecturer_style.dart';
 import '../../widgets/widgets.dart';
 import 'widgets/content_constraint.dart';
@@ -61,9 +60,7 @@ class StudentDetailPage extends ConsumerWidget {
     return Scaffold(
       appBar: LecturerAppBar(
         title: 'Detail Mahasiswa',
-        onBack: () => context.canPop()
-            ? context.pop()
-            : context.go(LecturerRoutePaths.beranda),
+        onBack: context.canPop() ? () => context.pop() : null,
       ),
       body: SafeArea(top: false, child: body),
       bottomNavigationBar: (student != null && student.status.needsReview)

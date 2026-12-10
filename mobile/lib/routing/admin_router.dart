@@ -26,8 +26,15 @@ export 'admin_route_paths.dart';
 
 final GoRouter adminRouter = createAdminRouter();
 
-GoRouter createAdminRouter({bool showOnboarding = false}) => GoRouter(
-  initialLocation: showOnboarding ? '/onboarding' : AdminRoutePaths.login,
+GoRouter createAdminRouter({
+  bool showOnboarding = false,
+  bool hasSession = false,
+}) => GoRouter(
+  initialLocation: showOnboarding
+      ? '/onboarding'
+      : hasSession
+      ? AdminRoutePaths.dataAkademik
+      : AdminRoutePaths.login,
   routes: [
     GoRoute(
       path: '/onboarding',

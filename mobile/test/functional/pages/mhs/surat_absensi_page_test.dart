@@ -6,8 +6,8 @@ import 'package:mobile/pages/mhs/surat_page.dart';
 import 'package:mobile/theme/app_theme.dart';
 
 void main() {
-  setUp(() {
-    studentAuthRepository.logout();
+  setUp(() async {
+    await studentAuthRepository.logout();
   });
 
   testWidgets('SuratPage displays Sakit/Izin radios and Kompensasi tab', (

@@ -1,10 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/data/auth/secure_auth_session_store.dart';
 import 'package:mobile/data/dosen/dummy_lecturer_auth_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   late DummyLecturerAuthRepository repository;
 
   setUp(() {
+    MemoryAuthSessionStore.clearAll();
+    SharedPreferences.setMockInitialValues({});
     repository = DummyLecturerAuthRepository(latency: Duration.zero);
   });
 
@@ -39,6 +43,38 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  test('restores a saved session after creating a new repository', () async {
+    await repository.login(
+      email: DummyLecturerAuthRepository.demoAccount.email,
+      password: DummyLecturerAuthRepository.demoAccount.password,
+    );
+    final restartedRepository = DummyLecturerAuthRepository(
+      latency: Duration.zero,
+    );
+
+    await restartedRepository.restoreSession();
+
+    expect(
+      restartedRepository.currentAccount?.email,
+      DummyLecturerAuthRepository.demoAccount.email,
+    );
+  });
+
+  test('explicit logout clears the saved session', () async {
+    await repository.login(
+      email: DummyLecturerAuthRepository.demoAccount.email,
+      password: DummyLecturerAuthRepository.demoAccount.password,
+    );
+    await repository.logout();
+    final restartedRepository = DummyLecturerAuthRepository(
+      latency: Duration.zero,
+    );
+
+    await restartedRepository.restoreSession();
+
+    expect(restartedRepository.currentAccount, isNull);
   });
 
   test('changes the password and invalidates the old one', () async {

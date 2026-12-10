@@ -46,9 +46,7 @@ class AttendanceListPage extends ConsumerWidget {
     return Scaffold(
       appBar: LecturerAppBar(
         title: 'Daftar Kehadiran',
-        onBack: () => context.canPop()
-            ? context.pop()
-            : context.go(LecturerRoutePaths.beranda),
+        onBack: context.canPop() ? () => context.pop() : null,
       ),
       body: SafeArea(top: false, child: body),
     );

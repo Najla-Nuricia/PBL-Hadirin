@@ -4,8 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mobile/data/admin/admin_auth_repository.dart';
+import 'package:mobile/data/auth/secure_auth_session_store.dart';
 
 void main() {
+  setUp(MemoryAuthSessionStore.clearAll);
+
   http.Response jsonResponse(Map<String, dynamic> body, [int status = 200]) =>
       http.Response(
         jsonEncode(body),
@@ -126,10 +129,19 @@ void main() {
       ),
       isTrue,
     );
+    final restored = AdminAuthRepository();
+    await restored.restoreSession();
     expect(
-      await repository.changePassword(
-        currentPassword: '123',
+      await restored.changePassword(
+        currentPassword: 'rahasia123',
         newPassword: 'rahasia456',
+      ),
+      isTrue,
+    );
+    expect(
+      await restored.changePassword(
+        currentPassword: 'rahasia123',
+        newPassword: 'rahasia789',
       ),
       isFalse,
     );
@@ -288,5 +300,47 @@ void main() {
     final account = await repository.login(username: 'admin', password: '123');
     expect(account?.username, 'admin');
     expect(repository.hasRemoteSession, isFalse);
+  });
+
+  test('restores a saved session and clears an expired session', () async {
+    final sessionStore = MemoryAuthSessionStore();
+    final repository = AdminAuthRepository(
+      allowDemoFallback: false,
+      sessionStore: sessionStore,
+      httpClient: MockClient((request) async {
+        return jsonResponse({
+          'username': 'adminhadirin',
+          'name': 'Administrator',
+          'role': 'Admin',
+          'access_token': 'jwt-admin',
+          'expires_in': 86400,
+        });
+      }),
+    );
+    await repository.login(username: 'adminhadirin', password: 'admin123');
+
+    final restored = AdminAuthRepository(
+      sessionStore: sessionStore,
+      allowDemoFallback: false,
+    );
+    await restored.restoreSession();
+
+    expect(restored.currentAccessToken, 'jwt-admin');
+    expect(restored.currentAccount?.username, 'adminhadirin');
+    expect(await sessionStore.readActiveRole(), 'admin');
+
+    await sessionStore.write(
+      'admin',
+      createStoredSession(
+        accessToken: 'expired-token',
+        expiresAt: DateTime.now().subtract(const Duration(seconds: 1)),
+        account: {'username': 'adminhadirin'},
+      ),
+    );
+    final expired = AdminAuthRepository(sessionStore: sessionStore);
+    await expired.restoreSession();
+
+    expect(expired.currentAccount, isNull);
+    expect(await sessionStore.read('admin'), isNull);
   });
 }

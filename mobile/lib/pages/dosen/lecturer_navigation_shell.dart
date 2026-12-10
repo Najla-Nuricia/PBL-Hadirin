@@ -50,36 +50,39 @@ class LecturerNavigationShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final selectedIndex = _selectedIndex;
 
-    return Scaffold(
-      body: navigationShell,
-      bottomNavigationBar: showNavbar
-          ? GlassDock(
-              child: NavigationBar(
-                selectedIndex: selectedIndex,
-                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                onDestinationSelected: _select,
-                destinations: [
-                  for (final (index, item) in _lecturerNavbarItems.indexed)
-                    // Appium memilih tab lewat accessibility id yang sama
-                    // persis dengan labelnya. Semantik bawaan menambahkan
-                    // urutan tab ke label, jadi diganti di sini.
-                    Semantics(
-                      container: true,
-                      button: true,
-                      selected: index == selectedIndex,
-                      label: item.label,
-                      onTap: () => _select(index),
-                      excludeSemantics: true,
-                      child: NavigationDestination(
-                        icon: Icon(item.icon),
-                        selectedIcon: Icon(item.selectedIcon),
+    return PopScope<Object?>(
+      canPop: GoRouter.of(context).canPop(),
+      child: Scaffold(
+        body: navigationShell,
+        bottomNavigationBar: showNavbar
+            ? GlassDock(
+                child: NavigationBar(
+                  selectedIndex: selectedIndex,
+                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                  onDestinationSelected: _select,
+                  destinations: [
+                    for (final (index, item) in _lecturerNavbarItems.indexed)
+                      // Appium memilih tab lewat accessibility id yang sama
+                      // persis dengan labelnya. Semantik bawaan menambahkan
+                      // urutan tab ke label, jadi diganti di sini.
+                      Semantics(
+                        container: true,
+                        button: true,
+                        selected: index == selectedIndex,
                         label: item.label,
+                        onTap: () => _select(index),
+                        excludeSemantics: true,
+                        child: NavigationDestination(
+                          icon: Icon(item.icon),
+                          selectedIcon: Icon(item.selectedIcon),
+                          label: item.label,
+                        ),
                       ),
-                    ),
-                ],
-              ),
-            )
-          : null,
+                  ],
+                ),
+              )
+            : null,
+      ),
     );
   }
 }

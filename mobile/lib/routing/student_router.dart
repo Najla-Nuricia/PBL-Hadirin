@@ -48,9 +48,14 @@ export 'student_route_paths.dart';
 
 final GoRouter studentRouter = createStudentRouter();
 
-GoRouter createStudentRouter({bool showOnboarding = false}) => GoRouter(
+GoRouter createStudentRouter({
+  bool showOnboarding = false,
+  bool hasSession = false,
+}) => GoRouter(
   initialLocation: showOnboarding
       ? StudentRoutePaths.onboarding
+      : hasSession
+      ? StudentRoutePaths.beranda
       : StudentRoutePaths.login,
   routes: [
     GoRoute(
@@ -280,8 +285,11 @@ GoRouter createStudentRouter({bool showOnboarding = false}) => GoRouter(
           routes: [
             GoRoute(
               path: StudentRoutePaths.profil,
-              builder: (context, state) =>
-                  ProfilPage(account: studentAuthRepository.currentAccount ?? DummyStudentAuthRepository.demoAccount),
+              builder: (context, state) => ProfilPage(
+                account:
+                    studentAuthRepository.currentAccount ??
+                    DummyStudentAuthRepository.demoAccount,
+              ),
             ),
           ],
         ),
@@ -289,8 +297,12 @@ GoRouter createStudentRouter({bool showOnboarding = false}) => GoRouter(
     ),
     GoRoute(
       path: StudentRoutePaths.changePassword,
-      builder: (context, state) =>
-          ChangePasswordPage(nim: (studentAuthRepository.currentAccount ?? DummyStudentAuthRepository.demoAccount).nim),
+      builder: (context, state) => ChangePasswordPage(
+        nim:
+            (studentAuthRepository.currentAccount ??
+                    DummyStudentAuthRepository.demoAccount)
+                .nim,
+      ),
     ),
   ],
 );
