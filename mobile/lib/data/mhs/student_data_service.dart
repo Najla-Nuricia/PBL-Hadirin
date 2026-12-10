@@ -246,21 +246,39 @@ class StudentDataService {
 
         return list.map((item) {
           final m = item as Map<String, dynamic>;
+          final jadwal = m['jadwal'] is Map<String, dynamic>
+              ? m['jadwal'] as Map<String, dynamic>
+              : null;
+          final sources = [m, ?jadwal];
           final kehadiranId = m['kehadiran_id']?.toString();
           final dokumen = dokumenByKehadiran[kehadiranId];
           final rawDate =
               (m['tanggal'] as String?) ?? (m['date'] as String?) ?? '-';
-          final parsedDay = rawDate.contains('-') && rawDate.length >= 10
-              ? rawDate.split('-').last
-              : rawDate;
           return StudentAttendanceRecord(
-            date: parsedDay,
+            date: rawDate,
             courseName:
                 (m['courseName'] as String?) ??
                 (m['matkul_nama'] as String?) ??
                 '-',
             time: (m['time'] as String?) ?? (m['jam_masuk'] as String?) ?? '-',
             status: _parseStatus((m['status'] as String?) ?? 'alfa'),
+            lecturerName: _firstAttendanceName(sources, const [
+              'dosen_nama',
+              'nama_dosen',
+              'lecturer_name',
+              'lecturerName',
+              'dosen',
+              'lecturer',
+            ]),
+            className: _firstAttendanceName(sources, const [
+              'kelas_nama',
+              'nama_kelas',
+              'class_name',
+              'className',
+              'kelas',
+              'class',
+            ]) ??
+            studentAuthRepository.currentAccount?.className,
             kehadiranId: kehadiranId,
             dokumenUrl:
                 (dokumen?['dokumen_url'] as String?) ??
@@ -281,6 +299,41 @@ class StudentDataService {
     }
 
     return dummyAttendanceRecords;
+  }
+
+  String? _firstAttendanceName(
+    List<Map<String, dynamic>> sources,
+    List<String> keys,
+  ) {
+    const nestedNameKeys = [
+      'nama',
+      'name',
+      'nama_lengkap',
+      'fullName',
+      'dosen_nama',
+      'nama_dosen',
+      'lecturer_name',
+      'lecturerName',
+      'kelas_nama',
+      'nama_kelas',
+      'class_name',
+      'className',
+    ];
+    for (final source in sources) {
+      for (final key in keys) {
+        final value = source[key];
+        if (value is String && value.trim().isNotEmpty) return value.trim();
+        if (value is Map<String, dynamic>) {
+          for (final nestedKey in nestedNameKeys) {
+            final nestedValue = value[nestedKey];
+            if (nestedValue is String && nestedValue.trim().isNotEmpty) {
+              return nestedValue.trim();
+            }
+          }
+        }
+      }
+    }
+    return null;
   }
 
   AttendanceStatus _parseStatus(String raw) => switch (raw.toLowerCase()) {

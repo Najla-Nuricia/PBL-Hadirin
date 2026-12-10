@@ -10,6 +10,37 @@ import 'widgets/chip_scroller.dart';
 import 'widgets/content_width.dart';
 import 'widgets/friendly_error.dart';
 
+const _months = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+String _formatAttendanceDate(String rawDate) {
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(rawDate);
+  if (match == null) return rawDate;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  if (month < 1 || month > _months.length) {
+    return rawDate;
+  }
+  final date = DateTime.utc(year, month, day);
+  if (date.year != year || date.month != month || date.day != day) {
+    return rawDate;
+  }
+  return '$day ${_months[month - 1]} $year';
+}
+
 class RiwayatPage extends StatefulWidget {
   const RiwayatPage({super.key});
 
@@ -117,9 +148,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
                     ] else if (_loadError != null)
                       AppErrorState(message: _loadError!, onRetry: _loadData)
                     else ...[
-                      _SummaryCard(
-                        summary: _summary,
-                      ),
+                      _SummaryCard(summary: _summary),
                       const SizedBox(height: AppSpacing.lg),
                       _StatusFilter(
                         selected: _selectedStatus,
@@ -166,8 +195,7 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final total =
-        summary.hadir + summary.izin + summary.sakit + summary.alfa;
+    final total = summary.hadir + summary.izin + summary.sakit + summary.alfa;
     final percent = total == 0 ? 0 : (summary.hadir * 100 / total).round();
 
     return Card(
@@ -202,9 +230,7 @@ class _SummaryCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     'kehadiran semester ini',
-                    style: text.bodySmall?.copyWith(
-                      color: AppColors.inkMuted,
-                    ),
+                    style: text.bodySmall?.copyWith(color: AppColors.inkMuted),
                   ),
                 ],
               ),
@@ -270,6 +296,8 @@ class _RecordRow extends StatelessWidget {
             record.status == AttendanceStatus.alfa) &&
         record.hasDocument;
     final hasTime = record.time.isNotEmpty && record.time != '-';
+    final lecturerName = record.lecturerName?.trim();
+    final className = record.className?.trim();
 
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 64),
@@ -280,15 +308,6 @@ class _RecordRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 28),
-              child: Text(
-                record.date,
-                softWrap: false,
-                style: text.titleSmall?.tabular,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,9 +319,21 @@ class _RecordRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: text.titleSmall,
                   ),
-                  if (hasTime)
-                    Text(record.time, style: faint?.tabular)
-                  else if (!showDocument)
+                  Text(
+                    'Tanggal: ${_formatAttendanceDate(record.date)}'
+                    '${hasTime ? ' · ${record.time}' : ''}',
+                    style: faint?.tabular,
+                  ),
+                  if (lecturerName != null && lecturerName.isNotEmpty)
+                    Text(
+                      'Dosen: $lecturerName',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: faint,
+                    ),
+                  if (className != null && className.isNotEmpty)
+                    Text('Kelas: $className', style: faint),
+                  if (!hasTime && !showDocument)
                     Text('Waktu tidak tercatat', style: faint),
                   if (showDocument)
                     Row(
