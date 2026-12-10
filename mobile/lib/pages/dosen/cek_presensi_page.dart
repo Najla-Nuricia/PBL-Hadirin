@@ -191,7 +191,7 @@ class _CekPresensiPageState extends ConsumerState<CekPresensiPage> {
                       child: SwitchListTile(
                         value: _bypassLocation,
                         onChanged: _savingBypass ? null : _onBypassChanged,
-                        title: const Text('Lewati validasi lokasi (mode test)'),
+                        title: const Text('Lewati validasi lokasi'),
                         subtitle: const Text(
                           'Berlaku untuk sesi kelas Anda. Mahasiswa tidak perlu '
                           'berada di area kampus.',
