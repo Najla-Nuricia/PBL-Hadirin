@@ -10,10 +10,84 @@ class SupportingDocument {
   });
 
   factory SupportingDocument.fromJson(Map<String, dynamic> json) {
+    final path = _firstDocumentString(json, const [
+      'path',
+      'dokumen_path',
+      'dokumenPath',
+      'file_path',
+    ]);
+    final previewUrl = _firstDocumentString(json, const [
+      'previewUrl',
+      'preview_url',
+      'dokumen_url',
+      'dokumenUrl',
+      'signed_url',
+      'download_url',
+      'url',
+    ]);
     return SupportingDocument(
-      fileName: (json['fileName'] as String?) ?? '',
-      path: json['path'] as String?,
+      fileName:
+          _firstDocumentString(json, const [
+            'fileName',
+            'file_name',
+            'filename',
+            'nama_file',
+            'original_filename',
+            'name',
+          ]) ??
+          _documentBasename(path ?? previewUrl ?? ''),
+      sizeLabel:
+          _firstDocumentString(json, const ['sizeLabel', 'size_label']) ?? '',
+      previewUrl:
+          previewUrl ??
+          (Uri.tryParse(path ?? '')?.hasScheme == true ? path : null),
+      path: path,
     );
+  }
+
+  static SupportingDocument? fromAttendanceJson(
+    Map<String, dynamic> attendance,
+  ) {
+    final rawDocument =
+        attendance['document'] ??
+        attendance['dokumen'] ??
+        attendance['supporting_document'] ??
+        attendance['pengajuan'];
+    if (rawDocument is Map<String, dynamic>) {
+      return SupportingDocument.fromJson(rawDocument);
+    }
+    if (rawDocument is String && rawDocument.trim().isNotEmpty) {
+      return SupportingDocument.fromJson({'url': rawDocument});
+    }
+    if ([
+      'dokumen_url',
+      'dokumenUrl',
+      'dokumen_path',
+      'dokumenPath',
+      'signed_url',
+      'file_path',
+    ].any(attendance.containsKey)) {
+      return SupportingDocument.fromJson(attendance);
+    }
+    return null;
+  }
+
+  static String? _firstDocumentString(
+    Map<String, dynamic> json,
+    List<String> keys,
+  ) {
+    for (final key in keys) {
+      final value = json[key];
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    }
+    return null;
+  }
+
+  static String _documentBasename(String path) {
+    final parts = path
+        .split(RegExp(r'[/\\?#]'))
+        .where((part) => part.isNotEmpty);
+    return parts.isEmpty ? '' : parts.last;
   }
 
   final String fileName;
@@ -22,6 +96,18 @@ class SupportingDocument {
 
   /// Path dokumen dari backend (`dokumen_path` pengajuan).
   final String? path;
+
+  bool get isImage {
+    final imageExtension = RegExp(
+      r'\.(jpg|jpeg|png|webp)(?:[?#]|$)',
+      caseSensitive: false,
+    );
+    return [
+      fileName,
+      previewUrl,
+      path,
+    ].whereType<String>().any(imageExtension.hasMatch);
+  }
 }
 
 class StudentAttendance {
@@ -36,7 +122,6 @@ class StudentAttendance {
   });
 
   factory StudentAttendance.fromJson(Map<String, dynamic> json) {
-    final document = json['document'];
     return StudentAttendance(
       nim: (json['nim'] as String?) ?? '',
       name: (json['name'] as String?) ?? '',
@@ -44,9 +129,7 @@ class StudentAttendance {
       status: attendanceStatusFromApi((json['status'] as String?) ?? 'alfa'),
       checkInTime: json['checkInTime'] as String?,
       note: json['note'] as String?,
-      document: document is Map<String, dynamic>
-          ? SupportingDocument.fromJson(document)
-          : null,
+      document: SupportingDocument.fromAttendanceJson(json),
     );
   }
 
@@ -61,7 +144,11 @@ class StudentAttendance {
   String get id => nim;
 
   String get initials {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
     if (parts.isEmpty) return '?';
     if (parts.length == 1) return parts.first[0].toUpperCase();
     return (parts[0][0] + parts[1][0]).toUpperCase();

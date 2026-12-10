@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'data/admin/admin_auth_repository.dart';
+import 'data/api_config.dart';
 import 'data/auth/secure_auth_session_store.dart';
 import 'data/dosen/dummy_lecturer_auth_repository.dart';
 import 'data/mhs/dummy_student_auth_repository.dart';
@@ -15,6 +16,7 @@ const _appRole = String.fromEnvironment('APP_ROLE');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ApiConfig.resolveBaseUrl();
   await adminAuthRepository.restoreSession();
   await lecturerAuthRepository.restoreSession();
   await studentAuthRepository.restoreSession();

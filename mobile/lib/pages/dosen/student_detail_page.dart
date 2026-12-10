@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../data/api_config.dart';
 import '../../data/dosen/lecturer_providers.dart';
 import '../../models/dosen/student_attendance.dart';
 import '../../theme/style/lecturer_style.dart';
@@ -166,9 +168,11 @@ class _StudentDetail extends StatelessWidget {
                     Text(student.note ?? '-', style: text.bodyMedium),
                     if (document != null) ...[
                       const SizedBox(height: AppSpacing.md),
-                      // Pratinjau dokumen belum tersedia, jadi tombol
-                      // lihatnya tampil nonaktif.
-                      SupportingDocumentCard(document: document),
+                      SupportingDocumentCard(
+                        document: document,
+                        onView: () =>
+                            _openSupportingDocument(context, document),
+                      ),
                     ],
                   ],
                 ),
@@ -179,6 +183,40 @@ class _StudentDetail extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> _openSupportingDocument(
+  BuildContext context,
+  SupportingDocument document,
+) async {
+  final rawUrl = document.previewUrl ?? document.path;
+  if (rawUrl == null || rawUrl.trim().isEmpty) {
+    _showDocumentError(context, 'Tautan dokumen belum tersedia.');
+    return;
+  }
+  final parsedUrl = Uri.tryParse(rawUrl);
+  if (parsedUrl == null) {
+    _showDocumentError(context, 'Format tautan dokumen tidak valid.');
+    return;
+  }
+  final uri = parsedUrl.hasScheme
+      ? parsedUrl
+      : Uri.parse(ApiConfig.baseUrl).resolve(rawUrl);
+  if (uri.scheme != 'https' && uri.scheme != 'http') {
+    _showDocumentError(context, 'Format tautan dokumen tidak valid.');
+    return;
+  }
+
+  final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!opened && context.mounted) {
+    _showDocumentError(context, 'Tidak dapat membuka dokumen ini.');
+  }
+}
+
+void _showDocumentError(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
 }
 
 class _LoadingBody extends StatelessWidget {
