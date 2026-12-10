@@ -49,12 +49,9 @@ class DosenDataService {
       final uri = Uri.parse('${ApiConfig.baseUrl}/dosen/dashboard');
       final res = await _client.get(uri, headers: _headers).timeout(_timeout);
       if (res.statusCode == 200) {
-        final dashboard = DosenDashboard.fromJson(
+        return DosenDashboard.fromJson(
           jsonDecode(res.body) as Map<String, dynamic>,
         );
-        // Belum ada jadwal tersimpan → tampilkan data contoh.
-        if (dashboard.jadwal.isNotEmpty) return dashboard;
-        return _demoDashboard();
       }
       if (res.statusCode == 401) {
         throw Exception('Sesi login berakhir. Silakan masuk ulang.');

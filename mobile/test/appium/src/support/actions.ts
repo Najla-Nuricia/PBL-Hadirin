@@ -159,12 +159,6 @@ export async function openLecturerLogin(): Promise<void> {
   await loginTitle.waitForDisplayed();
 }
 
-export async function openLecturerRegistration(): Promise<void> {
-  await openLecturerLogin();
-  await $('~Daftar').click();
-  await $(LOCATORS.dosen.register.title).waitForDisplayed();
-}
-
 export async function goToLecturerTab(label: string): Promise<void> {
   const accessibilityTab = await $(`~${label}`);
   const tab = (await accessibilityTab.isDisplayed().catch(() => false))
@@ -298,17 +292,6 @@ export function lecturerStudentTile(
     ? ` and contains(@content-desc,"jam ${checkInTime}")`
     : '';
   return `//*[contains(@content-desc,"${name}")${timeFilter}]`;
-}
-
-export async function tapSubmitLecturerRegistration(): Promise<void> {
-  if (await driver.isKeyboardShown().catch(() => false)) {
-    await driver.pressKeyCode(4);
-    await browser.pause(800);
-  }
-
-  const submitButton = await $(LOCATORS.dosen.register.submitButton);
-  await submitButton.waitForDisplayed({ timeout: 10000 });
-  await submitButton.click();
 }
 
 export async function logoutCurrentUser(): Promise<void> {

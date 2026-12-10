@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/data/dosen/dummy_lecturer_auth_repository.dart';
-import 'package:mobile/pages/dosen/auth/lecturer_login_page.dart';
 import 'package:mobile/routing/lecturer_route_paths.dart';
 import 'package:mobile/routing/lecturer_router.dart';
 import 'package:mobile/theme/app_theme.dart';
@@ -30,7 +29,9 @@ void main() {
   }
 
   Finder field(String label) => find.descendant(
-    of: find.ancestor(of: find.text(label), matching: find.byType(Column)).first,
+    of: find
+        .ancestor(of: find.text(label), matching: find.byType(Column))
+        .first,
     matching: find.byType(TextFormField),
   );
 
@@ -103,104 +104,11 @@ void main() {
       expect(currentPath(), LecturerRoutePaths.beranda);
     });
 
-    testWidgets('Daftar opens the lecturer registration page', (tester) async {
+    testWidgets('does not offer lecturer self-registration', (tester) async {
       await pumpApp(tester);
 
-      await tapButton(tester, find.widgetWithText(OutlinedButton, 'Daftar'));
-
-      expect(currentPath(), LecturerRoutePaths.register);
-      expect(find.text('Registrasi Dosen'), findsOneWidget);
-    });
-  });
-
-  group('register', () {
-    Future<void> openRegister(WidgetTester tester) async {
-      await pumpApp(tester);
-      router.go(LecturerRoutePaths.register);
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets('validates the form before registering', (tester) async {
-      await openRegister(tester);
-
-      await tapButton(tester, find.widgetWithText(FilledButton, 'Daftar'));
-
-      expect(find.text('Nama dosen wajib diisi.'), findsOneWidget);
-      expect(find.text('NIP wajib diisi.'), findsOneWidget);
-      expect(find.text('Email wajib diisi.'), findsOneWidget);
-      expect(find.text('Kata sandi wajib diisi.'), findsOneWidget);
-      expect(find.text('Konfirmasi kata sandi wajib diisi.'), findsOneWidget);
-      expect(currentPath(), LecturerRoutePaths.register);
-    });
-
-    testWidgets('rejects a password shorter than eight characters', (
-      tester,
-    ) async {
-      await openRegister(tester);
-
-      await tester.enterText(field('Nama Dosen'), 'Dra. Siti Rahmawati, M.Pd.');
-      await tester.enterText(field('NIP'), '1987012020150420');
-      await tester.enterText(field('Email'), 'siti.rahmawati@univ.ac.id');
-      await tester.enterText(field('Kata Sandi'), 'pendek');
-      await tester.enterText(field('Konfirmasi Kata Sandi'), 'pendek');
-      await tapButton(tester, find.widgetWithText(FilledButton, 'Daftar'));
-
-      expect(
-        find.text('Kata sandi minimal 8 karakter.'),
-        findsOneWidget,
-      );
-      expect(currentPath(), LecturerRoutePaths.register);
-    });
-
-    testWidgets('rejects a mismatched password confirmation', (tester) async {
-      await openRegister(tester);
-
-      await tester.enterText(field('Nama Dosen'), 'Dra. Siti Rahmawati, M.Pd.');
-      await tester.enterText(field('NIP'), '1987012020150420');
-      await tester.enterText(field('Email'), 'siti.rahmawati@univ.ac.id');
-      await tester.enterText(field('Kata Sandi'), 'rahasia123');
-      await tester.enterText(field('Konfirmasi Kata Sandi'), 'beda123456');
-      await tapButton(tester, find.widgetWithText(FilledButton, 'Daftar'));
-
-      expect(find.text('Konfirmasi kata sandi tidak sama.'), findsOneWidget);
-      expect(currentPath(), LecturerRoutePaths.register);
-    });
-
-    testWidgets('rejects an email that is already registered', (tester) async {
-      await openRegister(tester);
-
-      await tester.enterText(field('Nama Dosen'), 'Dosen Demo');
-      await tester.enterText(field('NIP'), '1987012020150420');
-      await tester.enterText(
-        field('Email'),
-        DummyLecturerAuthRepository.demoAccount.email,
-      );
-      await tester.enterText(field('Kata Sandi'), 'rahasia123');
-      await tester.enterText(field('Konfirmasi Kata Sandi'), 'rahasia123');
-      await tapButton(tester, find.widgetWithText(FilledButton, 'Daftar'));
-
-      expect(find.text('Email sudah terdaftar. Silakan login.'), findsOneWidget);
-      expect(currentPath(), LecturerRoutePaths.register);
-    });
-
-    testWidgets('registers a new lecturer and returns to login', (
-      tester,
-    ) async {
-      await openRegister(tester);
-
-      await tester.enterText(field('Nama Dosen'), 'Dra. Siti Rahmawati, M.Pd.');
-      await tester.enterText(field('NIP'), '1987012020150420');
-      await tester.enterText(field('Email'), 'siti.rahmawati@univ.ac.id');
-      await tester.enterText(field('Kata Sandi'), 'rahasia123');
-      await tester.enterText(field('Konfirmasi Kata Sandi'), 'rahasia123');
-      await tapButton(tester, find.widgetWithText(FilledButton, 'Daftar'));
-
-      expect(currentPath(), LecturerRoutePaths.login);
-      expect(
-        find.text('Registrasi dosen berhasil. Silakan login.'),
-        findsOneWidget,
-      );
-      expect(find.byType(LecturerLoginPage), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Daftar'), findsNothing);
+      expect(find.text('Registrasi Dosen'), findsNothing);
     });
   });
 }

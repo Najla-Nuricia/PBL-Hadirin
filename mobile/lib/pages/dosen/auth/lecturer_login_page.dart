@@ -132,11 +132,11 @@ class _LecturerLoginPageState extends ConsumerState<LecturerLoginPage> {
                         isLoading: _isSubmitting,
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      AuthSecondaryButton(
-                        label: 'Daftar',
-                        onPressed: _isSubmitting
-                            ? null
-                            : () => context.push(LecturerRoutePaths.register),
+                      Text(
+                        'Akun dosen dibuat oleh admin. Gunakan email dan '
+                        'password yang diberikan admin untuk masuk.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                        textAlign: TextAlign.center,
                       ),
                     ],
                   ),

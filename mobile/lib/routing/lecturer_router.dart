@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../pages/dosen/attendance_list_page.dart';
 import '../pages/dosen/cek_presensi_page.dart';
 import '../pages/dosen/auth/lecturer_login_page.dart';
-import '../pages/dosen/auth/lecturer_register_page.dart';
 import '../pages/dosen/lecturer_change_password_page.dart';
 import '../pages/dosen/lecturer_navigation_shell.dart';
 import '../pages/dosen/lecturer_profile_page.dart';
@@ -32,10 +31,6 @@ GoRouter createLecturerRouter({bool showOnboarding = false}) => GoRouter(
     GoRoute(
       path: LecturerRoutePaths.login,
       builder: (context, state) => const LecturerLoginPage(),
-    ),
-    GoRoute(
-      path: LecturerRoutePaths.register,
-      builder: (context, state) => const LecturerRegisterPage(),
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {
