@@ -82,7 +82,7 @@ class _LecturerLoginPageState extends ConsumerState<LecturerLoginPage> {
               subtitle: 'Masuk dengan email dan kata sandi.',
               activeSteps: 1,
               // Kembali ke menu pilih peran setelah peran dipilih.
-              onBack: () => context.push(LecturerRoutePaths.onboardingRole),
+              onBack: () => context.go(LecturerRoutePaths.onboardingRole),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(

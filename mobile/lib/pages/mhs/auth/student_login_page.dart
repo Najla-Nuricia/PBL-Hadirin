@@ -79,7 +79,7 @@ class _StudentLoginPageState extends State<StudentLoginPage> {
               subtitle: 'Masuk dengan NIM dan kata sandi.',
               activeSteps: 1,
               // Kembali ke menu pilih peran setelah peran dipilih.
-              onBack: () => context.push(StudentRoutePaths.onboardingRole),
+              onBack: () => context.go(StudentRoutePaths.onboardingRole),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(

@@ -42,6 +42,7 @@ import '../pages/mhs/student_navigation_shell.dart';
 import '../pages/mhs/surat_page.dart';
 import '../pages/onboarding_page.dart';
 import 'admin_route_paths.dart';
+import 'back_to_route.dart';
 import 'lecturer_route_paths.dart';
 import 'student_route_paths.dart';
 
@@ -53,21 +54,28 @@ import 'student_route_paths.dart';
 List<RouteBase> buildAppRoutes() => [
   GoRoute(
     path: StudentRoutePaths.onboarding,
-    builder: (context, state) => const OnboardingWelcomePage(),
+    builder: (context, state) =>
+        const BackToRoute(child: OnboardingWelcomePage()),
     routes: [
       GoRoute(
         path: 'peran',
-        builder: (context, state) => OnboardingRolePage(
-          onStudentPressed: () => context.go(StudentRoutePaths.login),
-          onLecturerPressed: () => context.go(LecturerRoutePaths.login),
-          onAdminPressed: () => context.go(AdminRoutePaths.login),
+        builder: (context, state) => BackToRoute(
+          fallback: StudentRoutePaths.onboarding,
+          child: OnboardingRolePage(
+            onStudentPressed: () => context.go(StudentRoutePaths.login),
+            onLecturerPressed: () => context.go(LecturerRoutePaths.login),
+            onAdminPressed: () => context.go(AdminRoutePaths.login),
+          ),
         ),
       ),
     ],
   ),
   GoRoute(
     path: LecturerRoutePaths.login,
-    builder: (context, state) => const LecturerLoginPage(),
+    builder: (context, state) => BackToRoute(
+      fallback: StudentRoutePaths.onboardingRole,
+      child: const LecturerLoginPage(),
+    ),
   ),
   StatefulShellRoute.indexedStack(
     builder: (context, state, navigationShell) => LecturerNavigationShell(
@@ -124,7 +132,10 @@ List<RouteBase> buildAppRoutes() => [
   ),
   GoRoute(
     path: AdminRoutePaths.login,
-    builder: (context, state) => const AdminLoginPage(),
+    builder: (context, state) => BackToRoute(
+      fallback: StudentRoutePaths.onboardingRole,
+      child: const AdminLoginPage(),
+    ),
   ),
   GoRoute(
     path: AdminRoutePaths.tambahJadwal,
@@ -216,7 +227,10 @@ List<RouteBase> buildAppRoutes() => [
   ),
   GoRoute(
     path: StudentRoutePaths.login,
-    builder: (context, state) => const StudentLoginPage(),
+    builder: (context, state) => BackToRoute(
+      fallback: StudentRoutePaths.onboardingRole,
+      child: const StudentLoginPage(),
+    ),
   ),
   GoRoute(
     path: StudentRoutePaths.register,
