@@ -251,15 +251,13 @@ class _JadwalHariIni extends StatelessWidget {
             )
           else ...[
             AppSectionHeader(
-              title: '${jadwal.length} jadwal '
+              title:
+                  '${jadwal.length} jadwal '
                   '${isToday ? 'hari ini' : _formatDate(selectedDate)}',
             ),
             const SizedBox(height: AppSpacing.sm),
             for (final item in jadwal) ...[
-              _JadwalCard(
-                jadwal: item,
-                tanggal: isToday ? null : selectedDate,
-              ),
+              _JadwalCard(jadwal: item, tanggal: isToday ? null : selectedDate),
               const SizedBox(height: AppSpacing.md),
             ],
           ],
@@ -418,9 +416,9 @@ class _JadwalCard extends ConsumerWidget {
 
   void _open(WidgetRef ref, BuildContext context) {
     ref.read(attendanceFilterProvider.notifier).select(null);
-    ref.read(attendanceQueryProvider.notifier).select(
-          AttendanceQuery(jadwalId: jadwal.jadwalId, tanggal: tanggal),
-        );
+    ref
+        .read(attendanceQueryProvider.notifier)
+        .select(AttendanceQuery(jadwalId: jadwal.jadwalId, tanggal: tanggal));
     ref.invalidate(attendanceSessionProvider);
     context.push(LecturerRoutePaths.daftarKehadiran);
   }
@@ -428,6 +426,17 @@ class _JadwalCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
+    final attendanceAsync = tanggal == null
+        ? null
+        : ref.watch(
+            scheduleAttendanceProvider((
+              jadwalId: jadwal.jadwalId,
+              tanggal: tanggal!,
+            )),
+          );
+    final summary =
+        attendanceAsync?.value?.ringkasan ??
+        (tanggal == null ? jadwal.summary : null);
     final time = jadwal.startTime.isEmpty
         ? '-'
         : '${jadwal.startTime} - ${jadwal.endTime}';
@@ -496,22 +505,29 @@ class _JadwalCard extends ConsumerWidget {
                     const SizedBox(width: AppSpacing.xs),
                     Text(time, style: text.bodyMedium?.tabular),
                     const Spacer(),
-                    Text(
-                      '${jadwal.summary.hadir} hadir • '
-                      '${jadwal.summary.alfa} alfa',
-                      style: text.bodySmall?.copyWith(
-                        color: AppColors.inkMuted,
+                    if (summary != null)
+                      Text(
+                        '${summary.hadir} hadir • ${summary.alfa} alfa',
+                        style: text.bodySmall?.copyWith(
+                          color: AppColors.inkMuted,
+                        ),
+                      )
+                    else
+                      Text(
+                        attendanceAsync?.hasError == true
+                            ? 'Rekap tidak dapat dimuat'
+                            : 'Memuat rekap...',
+                        style: text.bodySmall?.copyWith(
+                          color: AppColors.inkMuted,
+                        ),
                       ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
                 const Divider(height: 1),
                 const SizedBox(height: AppSpacing.md),
-                AttendanceCountsView(
-                  summary: jadwal.summary,
-                  showTotal: false,
-                ),
+                if (summary != null)
+                  AttendanceCountsView(summary: summary, showTotal: false),
               ],
             ),
           ),

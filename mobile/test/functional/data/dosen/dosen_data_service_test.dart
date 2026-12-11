@@ -39,4 +39,87 @@ void main() {
     expect(dashboard.jadwal, isEmpty);
     expect(dashboard.isDemo, isFalse);
   });
+
+  test('empty attendance details do not retain a previous summary', () async {
+    final service = DosenDataService(
+      httpClient: MockClient((_) async {
+        return http.Response(
+          jsonEncode({
+            'jadwal_id': 'schedule-1',
+            'className': 'TI-3A',
+            'date': '2026-12-11',
+            'students': [],
+            'summary': {
+              'hadir': 1,
+              'izin': 0,
+              'sakit': 0,
+              'alfa': 15,
+              'total': 16,
+              'persentase_kehadiran': 6,
+            },
+          }),
+          200,
+          headers: {'Content-Type': 'application/json'},
+        );
+      }),
+    );
+
+    lecturerAuthRepository.currentAccessToken = 'test-token';
+    addTearDown(lecturerAuthRepository.logout);
+
+    final session = await service.loadKehadiran(
+      'schedule-1',
+      tanggal: DateTime(2026, 12, 11),
+    );
+
+    expect(session.date, DateTime(2026, 12, 11));
+    expect(session.students, isEmpty);
+    expect(session.ringkasan.hadir, 0);
+    expect(session.ringkasan.alfa, 0);
+    expect(session.ringkasan.total, 0);
+  });
+
+  test(
+    'all-alfa attendance details are summarized for the selected date',
+    () async {
+      final service = DosenDataService(
+        httpClient: MockClient((_) async {
+          return http.Response(
+            jsonEncode({
+              'jadwal_id': 'schedule-1',
+              'className': 'TI-3A',
+              'date': '2026-12-11',
+              'students': [
+                {'nim': '001', 'name': 'Mahasiswa 1', 'status': 'alfa'},
+                {'nim': '002', 'name': 'Mahasiswa 2', 'status': 'alfa'},
+              ],
+              'summary': {
+                'hadir': 1,
+                'izin': 0,
+                'sakit': 0,
+                'alfa': 15,
+                'total': 16,
+                'persentase_kehadiran': 6,
+              },
+            }),
+            200,
+            headers: {'Content-Type': 'application/json'},
+          );
+        }),
+      );
+
+      lecturerAuthRepository.currentAccessToken = 'test-token';
+      addTearDown(lecturerAuthRepository.logout);
+
+      final session = await service.loadKehadiran(
+        'schedule-1',
+        tanggal: DateTime(2026, 12, 11),
+      );
+
+      expect(session.students, isEmpty);
+      expect(session.ringkasan.hadir, 0);
+      expect(session.ringkasan.alfa, 2);
+      expect(session.ringkasan.total, 2);
+    },
+  );
 }

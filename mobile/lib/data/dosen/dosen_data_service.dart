@@ -93,11 +93,14 @@ class DosenDataService {
     DateTime? tanggal,
   }) async {
     if (lecturerAuthRepository.hasRemoteSession) {
-      final uri = Uri.parse(
-        '${ApiConfig.baseUrl}/dosen/jadwal/${Uri.encodeComponent(jadwalId)}/kehadiran',
-      ).replace(
-        queryParameters: tanggal == null ? null : {'tanggal': _isoDate(tanggal)},
-      );
+      final uri =
+          Uri.parse(
+            '${ApiConfig.baseUrl}/dosen/jadwal/${Uri.encodeComponent(jadwalId)}/kehadiran',
+          ).replace(
+            queryParameters: tanggal == null
+                ? null
+                : {'tanggal': _isoDate(tanggal)},
+          );
       final res = await _client.get(uri, headers: _headers).timeout(_timeout);
       if (res.statusCode == 200) {
         final session = AttendanceSession.fromApiJson(
@@ -112,7 +115,7 @@ class DosenDataService {
             className: session.className,
             date: session.date,
             isOpen: session.isOpen,
-            summary: session.summary,
+            summary: AttendanceSummary.fromStudents(session.students),
             students: const [],
             isDemo: true,
           );
@@ -151,11 +154,7 @@ class DosenDataService {
     if (!lecturerAuthRepository.hasRemoteSession) return enabled;
     final uri = Uri.parse('${ApiConfig.baseUrl}/dosen/testing/lokasi-bypass');
     final res = await _client
-        .put(
-          uri,
-          headers: _headers,
-          body: jsonEncode({'enabled': enabled}),
-        )
+        .put(uri, headers: _headers, body: jsonEncode({'enabled': enabled}))
         .timeout(_timeout);
     if (res.statusCode == 200) {
       final decoded = jsonDecode(res.body) as Map<String, dynamic>;
