@@ -91,4 +91,38 @@ void main() {
     expect(records.first.kehadiranId, isNull);
     expect(records.first.courseName, 'Basis Data');
   });
+
+  test('attendance summary uses the backend Alfa aggregate', () async {
+    studentAuthRepository.currentAccessToken = 'test-token';
+    addTearDown(() => studentAuthRepository.currentAccessToken = null);
+
+    var requestedHistory = false;
+    final service = StudentDataService(
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/mahasiswa/presensi/summary') {
+          return http.Response(
+            jsonEncode({
+              'nim': '333',
+              'total_pertemuan': 2,
+              'hadir': 0,
+              'izin': 0,
+              'sakit': 0,
+              'alfa': 2,
+              'persentase_kehadiran': 0,
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/mahasiswa/presensi/riwayat') {
+          requestedHistory = true;
+        }
+        return http.Response('Not found', 404);
+      }),
+    );
+
+    final summary = await service.loadAttendanceSummary();
+
+    expect(requestedHistory, isFalse);
+    expect(summary.alfa, 2);
+  });
 }

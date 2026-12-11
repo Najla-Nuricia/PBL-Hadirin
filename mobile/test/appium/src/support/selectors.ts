@@ -10,7 +10,7 @@ export const LOCATORS = {
     next: '~Mulai',
     mahasiswa: '~Mahasiswa',
     dosen: '~Dosen',
-    admin: '~Login Sebagai Sekretaris Jurusan',
+    admin: '~Admin',
   },
   admin: {
     login: {

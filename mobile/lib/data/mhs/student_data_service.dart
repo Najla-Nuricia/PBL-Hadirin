@@ -209,10 +209,10 @@ class StudentDataService {
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         return StudentAttendanceSummary(
-          hadir: (data['hadir'] as int?) ?? 0,
-          izin: (data['izin'] as int?) ?? 0,
-          sakit: (data['sakit'] as int?) ?? 0,
-          alfa: (data['alfa'] as int?) ?? 0,
+          hadir: (data['hadir'] as num?)?.toInt() ?? 0,
+          izin: (data['izin'] as num?)?.toInt() ?? 0,
+          sakit: (data['sakit'] as num?)?.toInt() ?? 0,
+          alfa: (data['alfa'] as num?)?.toInt() ?? 0,
         );
       }
       throw Exception(_extractError(res, 'Gagal memuat rekap presensi'));
