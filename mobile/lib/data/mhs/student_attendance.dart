@@ -85,6 +85,11 @@ const dummyAttendanceRecords = [
     status: AttendanceStatus.sakit,
     lecturerName: 'Rizky Putra, M.T.',
     className: 'TI-3A',
+    kehadiranId: 'demo-sakit-1',
+    dokumenUrl: 'https://example.com/surat_sakit_12_nov_2026.pdf',
+    dokumenPath: 'demo/surat_sakit_12_nov_2026.pdf',
+    jenisPengajuan: 'sakit',
+    statusPengajuan: 'disetujui',
   ),
   StudentAttendanceRecord(
     date: '2026-11-08',

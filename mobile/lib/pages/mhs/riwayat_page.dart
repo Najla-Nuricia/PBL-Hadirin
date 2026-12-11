@@ -299,10 +299,9 @@ class _RecordRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final faint = text.bodySmall?.copyWith(color: AppColors.inkFaint);
-    final showDocument =
-        (record.status == AttendanceStatus.izin ||
-            record.status == AttendanceStatus.alfa) &&
-        record.hasDocument;
+    // Surat pendukung tampil untuk semua status yang punya dokumen, termasuk
+    // sakit. Sebelumnya sakit ikut terfilter keluar.
+    final showDocument = record.hasDocument;
     final hasTime = record.time.isNotEmpty && record.time != '-';
     final lecturerName = record.lecturerName?.trim();
     final className = record.className?.trim();
