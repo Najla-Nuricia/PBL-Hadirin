@@ -5,16 +5,32 @@ import android.content.*
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import org.json.JSONObject
 import java.util.Calendar
 
 object AlarmRuntime {
     private const val PREFS = "class_alarms"
+    fun canScheduleExactAlarms(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 31) return true
+        val manager = context.getSystemService(AlarmManager::class.java)
+        return manager.canScheduleExactAlarms()
+    }
+    fun openExactAlarmSettings(context: Context) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val intent = Intent(
+            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+            Uri.parse("package:${context.packageName}")
+        )
+        if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
     fun schedule(context: Context, id: Int, at: Long, body: String) {
         val manager = context.getSystemService(AlarmManager::class.java)
-        if (Build.VERSION.SDK_INT >= 31 && !manager.canScheduleExactAlarms()) throw SecurityException("Izin alarm presisi belum diberikan")
+        if (!canScheduleExactAlarms(context)) throw SecurityException("Izin alarm presisi belum diberikan")
         val intent = Intent(context, AlarmReceiver::class.java).putExtra("id", id)
         val pending = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)

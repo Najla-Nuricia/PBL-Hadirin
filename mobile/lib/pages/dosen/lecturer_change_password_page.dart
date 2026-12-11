@@ -41,6 +41,7 @@ class _LecturerChangePasswordPageState
 
   String get _email =>
       widget.email ??
+      lecturerAuthRepository.currentAccount?.email ??
       ref.read(dosenDashboardProvider).value?.dosen.email ??
       currentLecturerProfile().email;
 
@@ -85,6 +86,18 @@ class _LecturerChangePasswordPageState
       _messengerKey.currentState
         ?..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _messengerKey.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Gagal menghubungi server untuk mengubah kata sandi.',
+            ),
+          ),
+        );
     }
   }
 

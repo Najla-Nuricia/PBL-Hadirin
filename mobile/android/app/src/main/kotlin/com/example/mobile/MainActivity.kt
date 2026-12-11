@@ -11,6 +11,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hadirin/alarm").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
+                    "canScheduleExactAlarms" -> result.success(AlarmRuntime.canScheduleExactAlarms(this))
+                    "openExactAlarmSettings" -> { AlarmRuntime.openExactAlarmSettings(this); result.success(null) }
                     "schedule" -> { AlarmRuntime.schedule(this, call.argument<Int>("id")!!, call.argument<Number>("at")!!.toLong(), call.argument<String>("body")!!); result.success(null) }
                     "cancel" -> { AlarmRuntime.cancel(this, call.argument<Int>("id")!!); result.success(null) }
                     "fire" -> { AlarmRuntime.fire(this, call.argument<String>("body")!!); result.success(null) }

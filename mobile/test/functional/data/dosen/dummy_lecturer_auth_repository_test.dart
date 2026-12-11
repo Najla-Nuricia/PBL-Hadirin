@@ -209,6 +209,54 @@ void main() {
     },
   );
 
+  test('changePassword remote melempar LecturerRemoteApiException untuk 400 non-wrong-password', () async {
+    final client = MockClient((request) async {
+      if (request.url.path == '/auth/dosen/login') {
+        return http.Response(
+          jsonEncode({
+            'access_token': 'jwt-dosen',
+            'nip': '198501012010121001',
+            'staffId': '198501012010121001',
+            'fullName': 'Budi Santoso, S.T., M.T.',
+            'email': 'budi.santoso@polinema.ac.id',
+            'role': 'Dosen',
+          }),
+          200,
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'detail': 'Password baru tidak boleh sama dengan password saat ini.',
+        }),
+        400,
+      );
+    });
+    repository = DummyLecturerAuthRepository(
+      latency: Duration.zero,
+      useRemoteApi: true,
+      httpClient: client,
+    );
+    await repository.login(
+      email: 'budi.santoso@polinema.ac.id',
+      password: 'dosen123',
+    );
+
+    await expectLater(
+      repository.changePassword(
+        email: 'budi.santoso@polinema.ac.id',
+        currentPassword: 'dosen123',
+        newPassword: 'dosen123',
+      ),
+      throwsA(
+        isA<LecturerRemoteApiException>().having(
+          (e) => e.message,
+          'message',
+          'Password baru tidak boleh sama dengan password saat ini.',
+        ),
+      ),
+    );
+  });
+
   test('login dengan kredensial ditolak tidak jatuh ke akun demo', () async {
     repository = DummyLecturerAuthRepository(
       latency: Duration.zero,

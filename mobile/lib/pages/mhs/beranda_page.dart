@@ -139,8 +139,6 @@ class _BerandaPageState extends State<BerandaPage> {
   Future<void> _prepareAlarmPermissions() async {
     try {
       await scheduleReminderService.init();
-      if (!mounted) return;
-      await scheduleReminderService.requestExactAlarmPermission();
     } catch (e) {
       debugPrint('ALARM_PERMISSION_ERROR: $e');
     }
@@ -149,14 +147,16 @@ class _BerandaPageState extends State<BerandaPage> {
   /// Terapkan preferensi alarm yang tersimpan, lalu jadwalkan ulang.
   Future<void> _restoreAlarmStates() async {
     final states = await scheduleReminderService.loadEnabledStates();
-    for (final schedule in _schedules) {
-      final key = ScheduleReminderService.idFor(schedule).toString();
-      final saved = states[key];
-      if (saved != null) {
-        _alarmStates[ScheduleReminderService.idFor(schedule)] = saved;
-      }
-    }
     if (!mounted) return;
+    setState(() {
+      for (final schedule in _schedules) {
+        final id = ScheduleReminderService.idFor(schedule);
+        final saved = states[id.toString()];
+        if (saved != null) {
+          _alarmStates[id] = saved;
+        }
+      }
+    });
     await _alarmPermissions;
     if (!mounted) return;
     await scheduleReminderService.sync(_schedules, _enabledAlarmIds());
@@ -173,14 +173,23 @@ class _BerandaPageState extends State<BerandaPage> {
       await _alarmPermissions;
       if (value) {
         await scheduleReminderService.requestNotificationPermission();
-        await scheduleReminderService.requestExactAlarmPermission();
+        final hasExactPermission = await scheduleReminderService
+            .canScheduleExactAlarms();
+        if (!hasExactPermission) {
+          if (mounted) setState(() => _alarmStates[scheduleId] = false);
+          _showAlarmMessage(
+            'Aktifkan izin "Alarm & pengingat", lalu kembali dan aktifkan alarm lagi.',
+          );
+          await scheduleReminderService.requestExactAlarmPermission();
+          return;
+        }
       }
       await scheduleReminderService.sync(_schedules, _enabledAlarmIds());
       await scheduleReminderService.saveEnabledState(scheduleId, value);
     } catch (e) {
       if (mounted) setState(() => _alarmStates[scheduleId] = !value);
       debugPrint('ALARM_SYNC_ERROR: $e');
-      _showAlarmError();
+      _showAlarmError(e);
     }
   }
 
@@ -195,7 +204,7 @@ class _BerandaPageState extends State<BerandaPage> {
       await scheduleReminderService.showTestReminder(schedule);
     } catch (e) {
       debugPrint('ALARM_TEST_ERROR: $e');
-      _showAlarmError();
+      _showAlarmError(e);
       return;
     }
     if (!mounted) return;
@@ -210,15 +219,28 @@ class _BerandaPageState extends State<BerandaPage> {
     });
   }
 
-  void _showAlarmError() {
+  void _showAlarmError(Object error) {
+    final detail = error.toString().toLowerCase();
+    if (detail.contains('notifikasi')) {
+      _showAlarmMessage(
+        'Izin notifikasi belum aktif. Aktifkan izin notifikasi di pengaturan perangkat.',
+      );
+      return;
+    }
+    if (detail.contains('presisi') || detail.contains('exact')) {
+      _showAlarmMessage(
+        'Izin alarm presisi belum aktif. Buka pengaturan perangkat > Alarm & pengingat lalu izinkan Hadir.in.',
+      );
+      return;
+    }
+    _showAlarmMessage('Alarm tidak dapat diatur saat ini. Coba lagi.');
+  }
+
+  void _showAlarmMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Alarm tidak dapat diatur. Periksa izin notifikasi dan alarm presisi di pengaturan perangkat.',
-        ),
-      ),
-    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
