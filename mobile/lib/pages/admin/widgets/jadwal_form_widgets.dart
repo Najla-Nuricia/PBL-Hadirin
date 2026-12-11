@@ -201,6 +201,7 @@ class JadwalSearchPickerField<T> extends StatelessWidget {
     this.value,
     this.itemSubtitle,
     this.validator,
+    this.enabled = true,
     super.key,
   });
 
@@ -208,6 +209,10 @@ class JadwalSearchPickerField<T> extends StatelessWidget {
   final T? value;
   final String Function(T item) itemLabel;
   final String Function(T item)? itemSubtitle;
+
+  /// Pilihan dari backend belum siap dipakai. Field tidak boleh membuka sheet
+  /// dengan daftar kosong/data lama.
+  final bool enabled;
 
   /// Text matched against the search query, e.g. name plus code.
   final String Function(T item) searchText;
@@ -249,7 +254,7 @@ class JadwalSearchPickerField<T> extends StatelessWidget {
           button: true,
           label: sheetTitle,
           child: InkWell(
-            onTap: openPicker,
+            onTap: enabled ? openPicker : null,
             borderRadius: AppRadius.control,
             child: InputDecorator(
               isEmpty: selected == null,

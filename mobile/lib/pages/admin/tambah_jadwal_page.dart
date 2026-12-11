@@ -64,19 +64,32 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
   bool get _usesRemote => adminAuthRepository.hasRemoteSession;
   bool get _isEdit => widget.initialItem != null;
 
+  /// Pilihan remote baru boleh dipakai setelah seluruh endpoint selesai
+  /// dimuat, supaya picker tidak pernah menampilkan data lama atau data demo.
+  bool get _optionsReady => !_usesRemote || _options != null;
+
+  /// Pilihan picker di mode remote tidak pernah diganti data demo. Data demo
+  /// memakai kode yang sama dengan produksi, jadi master data yang baru dibuat
+  /// tampak "hilang" saat pengambilan opsi gagal. Fallback demo hanya untuk
+  /// sesi demo/offline.
+  List<T> _loadedOrDemo<T>(List<T>? loaded, List<T> demo) =>
+      loaded ?? (_usesRemote ? const [] : demo);
+
   List<TahunAjaran> get _tahunAjaranOptions =>
       _options?.tahunAjaran ?? tahunAjaranRepository.getAll();
   List<MataKuliah> get _mataKuliahOptions =>
-      _options?.mataKuliah ?? mataKuliahRepository.getActive();
-  List<Dosen> get _dosenOptions => _options?.dosen ?? JadwalMasterData.dosen;
+      _loadedOrDemo(_options?.mataKuliah, mataKuliahRepository.getActive());
+  List<Dosen> get _dosenOptions =>
+      _loadedOrDemo(_options?.dosen, JadwalMasterData.dosen);
   List<ProgramStudi> get _programStudiOptions =>
       _options?.programStudi ?? JadwalMasterData.programStudi;
   List<Ruangan> get _ruanganOptions =>
-      _options?.ruangan ?? JadwalMasterData.ruangan;
+      _loadedOrDemo(_options?.ruangan, JadwalMasterData.ruangan);
   List<SesiKuliah> get _sesiOptions => _options?.sesi ?? JadwalMasterData.sesi;
-  List<KelasKuliah> get _kelasOptions =>
-      _options?.kelas ??
-      JadwalMasterData.kelasByProgramStudi(_programStudi.kode);
+  List<KelasKuliah> get _kelasOptions => _loadedOrDemo(
+    _options?.kelas,
+    JadwalMasterData.kelasByProgramStudi(_programStudi.kode),
+  );
 
   static String _defaultTahunAjaran() {
     final all = tahunAjaranRepository.getAll();
@@ -553,6 +566,7 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
           searchText: (item) => '${item.nama} ${item.kode}',
           hintText: 'Cari & Pilih Mata Kuliah...',
           sheetTitle: 'Pilih Mata Kuliah',
+          enabled: _optionsReady,
           onChanged: (item) => setState(() => _mataKuliah = item),
           validator: (item) =>
               item == null ? 'Mata kuliah wajib dipilih.' : null,
@@ -579,6 +593,7 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
           searchText: (item) => '${item.nama} ${item.nip}',
           hintText: 'Cari Nama/NIP Dosen...',
           sheetTitle: 'Pilih Dosen Pengampu',
+          enabled: _optionsReady,
           onChanged: (item) => setState(() => _dosen = item),
           validator: (item) => item == null ? 'Dosen wajib dipilih.' : null,
         ),
@@ -608,6 +623,7 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
           searchText: (item) => item.nama,
           hintText: 'Cari Kelas (TI-2A)...',
           sheetTitle: 'Pilih Kelas',
+          enabled: _optionsReady,
           onChanged: (item) => setState(() => _kelas = item),
           validator: _validateKelas,
         ),
@@ -637,6 +653,7 @@ class _TambahJadwalPageState extends State<TambahJadwalPage> {
                     searchText: (item) => '${item.nama} ${item.kode}',
                     hintText: 'Cari Ruang (LPR)...',
                     sheetTitle: 'Pilih Ruangan',
+                    enabled: _optionsReady,
                     onChanged: (item) => setState(() => _ruangan = item),
                     validator: (item) => item == null ? 'Wajib dipilih.' : null,
                   ),
