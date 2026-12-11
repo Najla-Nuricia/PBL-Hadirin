@@ -1,6 +1,7 @@
 /// Model untuk jadwal kelas mahasiswa.
 class StudentSchedule {
   const StudentSchedule({
+    this.scheduleId,
     required this.courseName,
     required this.startTime,
     required this.endTime,
@@ -10,6 +11,7 @@ class StudentSchedule {
     this.hasAlarm = false,
   });
 
+  final String? scheduleId;
   final String courseName;
   final String startTime;
   final String endTime;
@@ -21,6 +23,7 @@ class StudentSchedule {
   final bool hasAlarm;
 
   StudentSchedule copyWith({bool? hasAlarm}) => StudentSchedule(
+    scheduleId: scheduleId,
     courseName: courseName,
     startTime: startTime,
     endTime: endTime,

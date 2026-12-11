@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../data/mhs/student_data_service.dart';
+import '../../data/mhs/student_schedule.dart';
 import '../../widgets/widgets.dart';
 import 'widgets/content_width.dart';
 import 'widgets/friendly_error.dart';
@@ -28,21 +29,16 @@ class _SuratForm extends StatefulWidget {
 }
 
 class _SuratPageState extends State<_SuratForm> {
-  static const _fallbackCourses = [
-    'Pemrograman Web Lanjut',
-    'Basis Data Lanjut',
-    'Interaksi Manusia Komputer',
-    'Kecerdasan Buatan',
-    'Jaringan Komputer',
-  ];
   static const int _maxFileBytes = 5 * 1024 * 1024;
 
-  List<String> _courses = List<String>.from(_fallbackCourses);
+  List<StudentSchedule> _schedules = const [];
+  bool _isLoadingSchedules = true;
+  bool _scheduleLoadFailed = false;
   int _selectedType = 0;
   String _selectedAbsenceType = 'izin';
   String? _fileName;
   Uint8List? _fileBytes;
-  String? _selectedCourse;
+  StudentSchedule? _selectedSchedule;
   DateTime? _selectedDate;
   bool _isSubmitting = false;
   final _notesController = TextEditingController();
@@ -50,28 +46,26 @@ class _SuratPageState extends State<_SuratForm> {
   @override
   void initState() {
     super.initState();
-    _loadCourseOptions();
+    _loadSchedules();
   }
 
-  Future<void> _loadCourseOptions() async {
+  List<StudentSchedule> get _availableSchedules {
+    final selectedDate = _selectedDate;
+    if (selectedDate == null) return const [];
+    return _schedules
+        .where((schedule) => schedule.dayOfWeek == selectedDate.weekday)
+        .toList(growable: false);
+  }
+
+  Future<void> _loadSchedules() async {
     try {
       final schedules = await studentDataService.loadSchedules();
-      final names =
-          schedules
-              .map((item) => item.courseName.trim())
-              .where((name) => name.isNotEmpty)
-              .toSet()
-              .toList()
-            ..sort();
-      if (!mounted || names.isEmpty) return;
-      setState(() {
-        _courses = names;
-        if (_selectedCourse != null && !_courses.contains(_selectedCourse)) {
-          _selectedCourse = null;
-        }
-      });
+      if (!mounted) return;
+      setState(() => _schedules = schedules);
     } catch (_) {
-      // Fallback course list remains available if schedules fail to load.
+      if (mounted) setState(() => _scheduleLoadFailed = true);
+    } finally {
+      if (mounted) setState(() => _isLoadingSchedules = false);
     }
   }
 
@@ -98,7 +92,15 @@ class _SuratPageState extends State<_SuratForm> {
   }
 
   Future<void> _submitSurat() async {
-    if (_selectedCourse == null) {
+    if (_selectedDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih tanggal terlebih dahulu.')),
+      );
+      return;
+    }
+    final selectedSchedule = _selectedSchedule;
+    if (selectedSchedule == null ||
+        !_availableSchedules.contains(selectedSchedule)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Pilih mata kuliah terlebih dahulu.')),
       );
@@ -107,10 +109,7 @@ class _SuratPageState extends State<_SuratForm> {
     setState(() => _isSubmitting = true);
     try {
       final jenis = _selectedType == 0 ? _selectedAbsenceType : 'kompensasi';
-      final tanggal = (_selectedDate ?? DateTime.now())
-          .toIso8601String()
-          .split('T')
-          .first;
+      final tanggal = _selectedDate!.toIso8601String().split('T').first;
       final alasan = _notesController.text.trim().isNotEmpty
           ? _notesController.text.trim()
           : 'Pengajuan surat $jenis';
@@ -118,8 +117,9 @@ class _SuratPageState extends State<_SuratForm> {
       await studentDataService.submitPengajuan(
         jenis: jenis,
         alasan: alasan,
-        matakuliah: _selectedCourse!,
+        matakuliah: selectedSchedule.courseName,
         tanggal: tanggal,
+        jadwalId: selectedSchedule.scheduleId,
         dokumenPath: _fileName ?? '',
         fileBytes: _fileBytes,
         fileName: _fileName,
@@ -132,7 +132,7 @@ class _SuratPageState extends State<_SuratForm> {
         setState(() {
           _fileName = null;
           _fileBytes = null;
-          _selectedCourse = null;
+          _selectedSchedule = null;
           _selectedDate = null;
           _notesController.clear();
         });
@@ -197,7 +197,12 @@ class _SuratPageState extends State<_SuratForm> {
       firstDate: DateTime(now.year - 5),
       lastDate: DateTime(now.year + 1),
     );
-    if (date != null) setState(() => _selectedDate = date);
+    if (date != null) {
+      setState(() {
+        _selectedDate = date;
+        _selectedSchedule = null;
+      });
+    }
   }
 
   String get _documentDescription => _selectedType == 0
@@ -262,9 +267,9 @@ class _SuratPageState extends State<_SuratForm> {
                         : const SizedBox(width: double.infinity),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  _buildField(text, 'Mata Kuliah', _buildCourseDropdown(text)),
-                  const SizedBox(height: AppSpacing.lg),
                   _buildField(text, 'Tanggal', _buildDateField(text)),
+                  const SizedBox(height: AppSpacing.lg),
+                  _buildField(text, 'Mata Kuliah', _buildCourseDropdown(text)),
                   const SizedBox(height: AppSpacing.lg),
                   _buildField(text, 'Catatan (opsional)', _buildNotesField()),
                   const SizedBox(height: AppSpacing.lg),
@@ -391,33 +396,75 @@ class _SuratPageState extends State<_SuratForm> {
   }
 
   Widget _buildCourseDropdown(TextTheme text) {
-    final safeValue = _courses.contains(_selectedCourse)
-        ? _selectedCourse
+    final schedules = _availableSchedules;
+    final selectedSchedule = schedules.contains(_selectedSchedule)
+        ? _selectedSchedule
         : null;
+    final hint = _selectedDate == null
+        ? 'Pilih tanggal terlebih dahulu'
+        : _isLoadingSchedules
+        ? 'Memuat mata kuliah...'
+        : _scheduleLoadFailed
+        ? 'Jadwal tidak dapat dimuat'
+        : schedules.isEmpty
+        ? 'Tidak ada mata kuliah pada tanggal ini'
+        : 'Pilih mata kuliah...';
     // Menu dibuat selebar kolom isian; bawaannya melebar sampai tepi layar.
     return ButtonTheme(
       alignedDropdown: true,
-      child: DropdownButtonFormField<String>(
-        key: ValueKey(safeValue),
-        initialValue: safeValue,
+      child: DropdownButtonFormField<StudentSchedule>(
+        key: ValueKey((
+          _selectedDate?.toIso8601String(),
+          selectedSchedule?.scheduleId ?? selectedSchedule?.courseName,
+        )),
+        initialValue: selectedSchedule,
         isExpanded: true,
         hint: Text(
-          'Pilih mata kuliah...',
+          hint,
           style: text.bodyLarge?.copyWith(color: AppColors.inkFaint),
         ),
         icon: const Icon(PhosphorIconsRegular.caretDown),
         iconEnabledColor: AppColors.inkFaint,
         style: text.bodyLarge,
         borderRadius: AppRadius.control,
-        items: _courses
+        selectedItemBuilder: (context) => schedules
             .map(
-              (course) => DropdownMenuItem(
-                value: course,
-                child: Text(course, overflow: TextOverflow.ellipsis),
+              (schedule) => Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${schedule.courseName} · Dosen: ${schedule.lecturerName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             )
             .toList(),
-        onChanged: (course) => setState(() => _selectedCourse = course),
+        items: schedules
+            .map(
+              (schedule) => DropdownMenuItem(
+                value: schedule,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(schedule.courseName, overflow: TextOverflow.ellipsis),
+                    Text(
+                      'Dosen: ${schedule.lecturerName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodySmall?.copyWith(
+                        color: AppColors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+            .toList(),
+        onChanged:
+            _selectedDate == null || _isLoadingSchedules || schedules.isEmpty
+            ? null
+            : (schedule) => setState(() => _selectedSchedule = schedule),
       ),
     );
   }
@@ -435,6 +482,7 @@ class _SuratPageState extends State<_SuratForm> {
     return Semantics(
       button: true,
       child: InkWell(
+        key: const ValueKey('surat-date-field'),
         onTap: _pickDate,
         borderRadius: AppRadius.control,
         child: InputDecorator(

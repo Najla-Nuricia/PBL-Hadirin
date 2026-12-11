@@ -1,22 +1,60 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/data/mhs/dummy_student_auth_repository.dart';
+import 'package:mobile/data/mhs/student_schedule.dart';
 import 'package:mobile/pages/mhs/absensi_page.dart';
 import 'package:mobile/pages/mhs/surat_page.dart';
 import 'package:mobile/theme/app_theme.dart';
+
+const _months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+Future<void> _selectDate(WidgetTester tester, DateTime date) async {
+  await tester.ensureVisible(find.byKey(const ValueKey('surat-date-field')));
+  await tester.tap(find.byKey(const ValueKey('surat-date-field')));
+  await tester.pumpAndSettle();
+
+  final monthLabel = '${_months[date.month - 1]} ${date.year}';
+  while (find.text(monthLabel).evaluate().isEmpty) {
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+  }
+
+  await tester.tap(find.text('${date.day}').last);
+  await tester.tap(find.text('OK'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   setUp(() async {
     await studentAuthRepository.logout();
   });
 
-  testWidgets('SuratPage displays Sakit/Izin radios and Kompensasi tab', (
+  testWidgets('SuratPage requires a date before choosing a course', (
     tester,
   ) async {
     await tester.pumpWidget(
       MaterialApp(theme: AppTheme.light, home: const SuratPage()),
     );
     await tester.pumpAndSettle();
+
+    final courseDropdown = tester
+        .widget<DropdownButtonFormField<StudentSchedule>>(
+          find.byType(DropdownButtonFormField<StudentSchedule>),
+        );
+    expect(courseDropdown.onChanged, isNull);
 
     expect(find.text('Izin/Sakit'), findsOneWidget);
     expect(find.text('Upload Surat Kompensasi'), findsOneWidget);
@@ -30,11 +68,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sakit'), findsNothing);
     expect(find.text('Izin'), findsNothing);
+    expect(find.text('Tanggal'), findsOneWidget);
+    expect(find.text('Mata Kuliah'), findsOneWidget);
+    expect(find.text('Pilih tanggal terlebih dahulu'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Kirim Surat'));
     await tester.tap(find.text('Kirim Surat'));
     await tester.pumpAndSettle();
-    expect(find.text('Pilih mata kuliah terlebih dahulu.'), findsOneWidget);
+    expect(find.text('Pilih tanggal terlebih dahulu.'), findsOneWidget);
+  });
+
+  testWidgets('course choices follow the selected date and show lecturer', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const SuratPage()),
+    );
+    await tester.pumpAndSettle();
+
+    final today = DateTime.now();
+    final tuesday = today.add(
+      Duration(days: (DateTime.tuesday - today.weekday + 7) % 7),
+    );
+    final wednesday = today.add(
+      Duration(days: (DateTime.wednesday - today.weekday + 7) % 7),
+    );
+
+    await _selectDate(tester, tuesday);
+    expect(find.text('Tidak ada mata kuliah pada tanggal ini'), findsOneWidget);
+
+    await _selectDate(tester, wednesday);
+    final enabledDropdown = tester
+        .widget<DropdownButtonFormField<StudentSchedule>>(
+          find.byType(DropdownButtonFormField<StudentSchedule>),
+        );
+    expect(enabledDropdown.onChanged, isNotNull);
+    await tester.ensureVisible(
+      find.byType(DropdownButtonFormField<StudentSchedule>),
+    );
+    await tester.tap(find.byType(DropdownButtonFormField<StudentSchedule>));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pemrograman Web'), findsOneWidget);
+    expect(find.text('Dosen: Budi Santoso, S.T., M.T.'), findsOneWidget);
+    expect(find.text('Basis Data'), findsOneWidget);
+    expect(find.text('Dosen: R. Ardinawati, M.Kom.'), findsOneWidget);
+
+    await tester.tap(find.text('Basis Data'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Basis Data · Dosen: R. Ardinawati, M.Kom.'),
+      findsOneWidget,
+    );
+
+    await _selectDate(tester, tuesday);
+    expect(find.text('Tidak ada mata kuliah pada tanggal ini'), findsOneWidget);
+    expect(find.text('Basis Data'), findsNothing);
   });
 
   testWidgets(
