@@ -201,8 +201,12 @@ class LocationStatusRow extends StatelessWidget {
               ),
             ),
             IconButton(
-              onPressed: locating ? null : onRefresh,
-              icon: const Icon(PhosphorIconsRegular.arrowsClockwise),
+              key: const ValueKey('location-retry'),
+              onPressed: onRefresh,
+              icon: Icon(
+                PhosphorIconsRegular.arrowsClockwise,
+                color: locating ? AppColors.inkFaint : null,
+              ),
               tooltip: 'Muat ulang lokasi',
             ),
           ],

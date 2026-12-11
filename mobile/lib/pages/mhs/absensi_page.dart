@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 
@@ -21,7 +22,9 @@ import 'face_verification_page.dart';
 /// 1. Pindai kode QR statis pada pintu ruangan kelas untuk verifikasi lokasi/ruangan.
 /// 2. Buka kamera verifikasi wajah live untuk mencatat presensi resmi.
 class AbsensiPage extends StatefulWidget {
-  const AbsensiPage({super.key});
+  const AbsensiPage({this.locationServiceOverride, super.key});
+
+  final LocationService? locationServiceOverride;
 
   @override
   State<AbsensiPage> createState() => _AbsensiPageState();
@@ -45,6 +48,7 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
   DeviceLocation? _location;
   bool _isLocating = false;
   String? _locationError;
+  Timer? _locationTimer;
 
   MobileScannerController? _qrScanner;
   bool _isStartingQrScanner = false;
@@ -81,6 +85,8 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _locationTimer?.cancel();
+    _locationTimer = null;
     _qrScanner?.dispose();
     _qrScanner = null;
     _tokenController.dispose();
@@ -115,15 +121,29 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
     }
   }
 
+  static const Duration _locationTimeout = Duration(seconds: 20);
+  int _locationRequestId = 0;
+
   Future<void> _refreshLocation() async {
-    if (_isLocating) return;
+    final requestId = ++_locationRequestId;
     setState(() {
       _isLocating = true;
       _locationError = null;
     });
+    _locationTimer?.cancel();
+    _locationTimer = Timer(_locationTimeout, () {
+      if (!mounted || requestId != _locationRequestId) return;
+      _locationRequestId++;
+      setState(() {
+        _isLocating = false;
+        _locationError = 'Lokasi belum terdeteksi. Pastikan GPS aktif, lalu tekan muat ulang.';
+      });
+    });
+
     try {
-      final location = await locationService.currentPosition();
-      if (!mounted) return;
+      final location = await (widget.locationServiceOverride ?? locationService)
+          .currentPosition();
+      if (!mounted || requestId != _locationRequestId) return;
       setState(() {
         _location = location;
         if (_failure?.recovery == PresensiRecovery.refreshLocation) {
@@ -131,15 +151,20 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
         }
       });
     } on LocationException catch (error) {
-      if (mounted) setState(() => _locationError = error.message);
+      if (!mounted || requestId != _locationRequestId) return;
+      setState(() => _locationError = error.message);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestId != _locationRequestId) return;
       setState(
         () => _locationError =
             'Lokasi belum bisa dibaca. Pastikan GPS aktif, lalu coba lagi.',
       );
     } finally {
-      if (mounted) setState(() => _isLocating = false);
+      if (mounted && requestId == _locationRequestId) {
+        _locationTimer?.cancel();
+        _locationTimer = null;
+        setState(() => _isLocating = false);
+      }
     }
   }
 
