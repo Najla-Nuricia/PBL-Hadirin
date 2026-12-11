@@ -28,6 +28,7 @@ class AttendanceCountsView extends StatelessWidget {
           hadir: summary.hadir,
           izin: summary.izin,
           sakit: summary.sakit,
+          belumAbsen: summary.belumAbsen,
           alfa: summary.alfa,
         ),
         const SizedBox(height: AppSpacing.md),

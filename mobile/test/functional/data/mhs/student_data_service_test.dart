@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mobile/data/mhs/dummy_student_auth_repository.dart';
+import 'package:mobile/data/mhs/student_attendance.dart';
 import 'package:mobile/data/mhs/student_data_service.dart';
 
 void main() {
@@ -26,6 +27,11 @@ void main() {
                   'dosen': {'nama': 'R. Ardinawati, M.Kom.'},
                   'kelas': {'nama': 'TI-3A'},
                 },
+                {
+                  'tanggal': '2026-12-11',
+                  'matkul_nama': 'Basis Data',
+                  'status': 'belum absen',
+                },
               ],
             }),
             200,
@@ -40,9 +46,10 @@ void main() {
 
     final records = await service.loadAttendanceHistory();
 
-    expect(records, hasLength(1));
-    expect(records.single.date, '2026-12-10');
-    expect(records.single.lecturerName, 'R. Ardinawati, M.Kom.');
-    expect(records.single.className, 'TI-3A');
+    expect(records, hasLength(2));
+    expect(records.first.date, '2026-12-10');
+    expect(records.first.lecturerName, 'R. Ardinawati, M.Kom.');
+    expect(records.first.className, 'TI-3A');
+    expect(records.last.status, AttendanceStatus.belumAbsen);
   });
 }

@@ -28,21 +28,25 @@ class AttendanceVisual {
     PhosphorIconsRegular.firstAidKit,
     StatusTone.sakit,
   );
+  static const belumAbsen = AttendanceVisual(
+    'Belum Absen',
+    PhosphorIconsRegular.clock,
+    StatusTone.neutral,
+  );
   static const alfa = AttendanceVisual(
     'Alfa',
     PhosphorIconsRegular.xCircle,
     StatusTone.alfa,
   );
 
-  static const all = [hadir, izin, sakit, alfa];
-
-  static AttendanceVisual of(String statusName) =>
-      switch (statusName.toLowerCase()) {
-        'hadir' => hadir,
-        'izin' => izin,
-        'sakit' => sakit,
-        _ => alfa,
-      };
+  static AttendanceVisual of(String statusName) => switch (statusName
+      .toLowerCase()) {
+    'hadir' => hadir,
+    'izin' => izin,
+    'sakit' => sakit,
+    'belumabsen' || 'belum_absen' || 'belum absen' || 'pending' => belumAbsen,
+    _ => alfa,
+  };
 }
 
 /// Lencana status: selalu ikon, teks, dan warna sekaligus.
@@ -73,10 +77,7 @@ class AppStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.fromLTRB(icon == null ? 11 : 9, 5, 11, 5),
-      decoration: BoxDecoration(
-        color: tone.tint,
-        borderRadius: AppRadius.pill,
-      ),
+      decoration: BoxDecoration(color: tone.tint, borderRadius: AppRadius.pill),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -99,13 +100,14 @@ class AppStatusBadge extends StatelessWidget {
   }
 }
 
-/// Rekap kehadiran: batang bertumpuk dengan empat angka di bawahnya.
+/// Rekap kehadiran: batang bertumpuk dengan jumlah per status.
 class AttendanceBar extends StatelessWidget {
   const AttendanceBar({
     required this.hadir,
     required this.izin,
     required this.sakit,
     required this.alfa,
+    this.belumAbsen = 0,
     super.key,
   });
 
@@ -113,16 +115,25 @@ class AttendanceBar extends StatelessWidget {
   final int izin;
   final int sakit;
   final int alfa;
+  final int belumAbsen;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final counts = [hadir, izin, sakit, alfa];
+    final visuals = [
+      AttendanceVisual.hadir,
+      AttendanceVisual.izin,
+      AttendanceVisual.sakit,
+      if (belumAbsen > 0) AttendanceVisual.belumAbsen,
+      AttendanceVisual.alfa,
+    ];
+    final counts = [hadir, izin, sakit, if (belumAbsen > 0) belumAbsen, alfa];
     final total = counts.fold<int>(0, (sum, n) => sum + n);
 
     return Semantics(
       label:
-          'Rekap kehadiran: hadir $hadir, izin $izin, sakit $sakit, alfa $alfa',
+          'Rekap kehadiran: hadir $hadir, izin $izin, sakit $sakit, '
+          'belum absen $belumAbsen, alfa $alfa',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -140,9 +151,7 @@ class AttendanceBar extends StatelessWidget {
                           if (counts[i] > 0)
                             Expanded(
                               flex: counts[i],
-                              child: ColoredBox(
-                                color: AttendanceVisual.all[i].tone.solid,
-                              ),
+                              child: ColoredBox(color: visuals[i].tone.solid),
                             ),
                       ],
                     ),
@@ -155,7 +164,7 @@ class AttendanceBar extends StatelessWidget {
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
               children: [
-                for (final (index, visual) in AttendanceVisual.all.indexed)
+                for (final (index, visual) in visuals.indexed)
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

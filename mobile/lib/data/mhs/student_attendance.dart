@@ -21,7 +21,7 @@ const dummyAttendanceSummary = StudentAttendanceSummary(
   alfa: 1,
 );
 
-enum AttendanceStatus { hadir, izin, sakit, alfa }
+enum AttendanceStatus { hadir, izin, sakit, belumAbsen, alfa }
 
 class StudentAttendanceRecord {
   const StudentAttendanceRecord({

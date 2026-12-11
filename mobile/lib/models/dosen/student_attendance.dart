@@ -126,7 +126,9 @@ class StudentAttendance {
       nim: (json['nim'] as String?) ?? '',
       name: (json['name'] as String?) ?? '',
       className: (json['className'] as String?) ?? '',
-      status: attendanceStatusFromApi((json['status'] as String?) ?? 'alfa'),
+      status: attendanceStatusFromApi(
+        (json['status'] as String?) ?? 'belum_absen',
+      ),
       checkInTime: json['checkInTime'] as String?,
       note: json['note'] as String?,
       document: SupportingDocument.fromAttendanceJson(json),

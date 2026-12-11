@@ -4,7 +4,6 @@ import 'package:http/http.dart' as http;
 
 import '../api_config.dart';
 import '../../models/dosen/attendance_session.dart';
-import '../../models/dosen/attendance_status.dart';
 import '../../models/dosen/attendance_summary.dart';
 import '../../models/dosen/dosen_dashboard.dart';
 import '../../models/dosen/lecturer_profile.dart';
@@ -106,9 +105,8 @@ class DosenDataService {
         final session = AttendanceSession.fromApiJson(
           jsonDecode(res.body) as Map<String, dynamic>,
         );
-        // Belum ada mahasiswa / belum ada yang absen → kartu ringkas saja.
-        if (session.students.isEmpty ||
-            session.students.every((s) => s.status == AttendanceStatus.alfa)) {
+        // Belum ada data mahasiswa → kartu ringkas saja.
+        if (session.students.isEmpty) {
           return AttendanceSession(
             jadwalId: session.jadwalId,
             courseName: session.courseName,

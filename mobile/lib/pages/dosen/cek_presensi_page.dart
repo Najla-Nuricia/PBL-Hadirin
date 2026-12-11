@@ -257,7 +257,7 @@ class _JadwalHariIni extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             for (final item in jadwal) ...[
-              _JadwalCard(jadwal: item, tanggal: isToday ? null : selectedDate),
+              _JadwalCard(jadwal: item, tanggal: selectedDate),
               const SizedBox(height: AppSpacing.md),
             ],
           ],
@@ -407,12 +407,11 @@ class _CalendarDay extends StatelessWidget {
 }
 
 class _JadwalCard extends ConsumerWidget {
-  const _JadwalCard({required this.jadwal, this.tanggal});
+  const _JadwalCard({required this.jadwal, required this.tanggal});
 
   final DosenJadwalItem jadwal;
 
-  /// Tanggal sesi saat melihat jadwal lampau; null = sesi terakhir (hari ini).
-  final DateTime? tanggal;
+  final DateTime tanggal;
 
   void _open(WidgetRef ref, BuildContext context) {
     ref.read(attendanceFilterProvider.notifier).select(null);
@@ -426,17 +425,10 @@ class _JadwalCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
-    final attendanceAsync = tanggal == null
-        ? null
-        : ref.watch(
-            scheduleAttendanceProvider((
-              jadwalId: jadwal.jadwalId,
-              tanggal: tanggal!,
-            )),
-          );
-    final summary =
-        attendanceAsync?.value?.ringkasan ??
-        (tanggal == null ? jadwal.summary : null);
+    final attendanceAsync = ref.watch(
+      scheduleAttendanceProvider((jadwalId: jadwal.jadwalId, tanggal: tanggal)),
+    );
+    final summary = attendanceAsync.value?.ringkasan;
     final time = jadwal.startTime.isEmpty
         ? '-'
         : '${jadwal.startTime} - ${jadwal.endTime}';
@@ -514,7 +506,7 @@ class _JadwalCard extends ConsumerWidget {
                       )
                     else
                       Text(
-                        attendanceAsync?.hasError == true
+                        attendanceAsync.hasError
                             ? 'Rekap tidak dapat dimuat'
                             : 'Memuat rekap...',
                         style: text.bodySmall?.copyWith(

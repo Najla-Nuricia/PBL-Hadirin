@@ -60,12 +60,19 @@ void main() {
           dosenDashboardProvider.overrideWith((ref) async => dashboard),
           scheduleAttendanceProvider.overrideWith((ref, query) async {
             requestedQueries.add(query);
+            final queryDate = query.tanggal;
+            final isToday =
+                queryDate.year == today.year &&
+                queryDate.month == today.month &&
+                queryDate.day == today.day;
             return AttendanceSession(
               jadwalId: query.jadwalId,
               className: 'TI-3A',
               date: query.tanggal,
               students: const [],
-              summary: const AttendanceSummary(),
+              summary: isToday
+                  ? const AttendanceSummary(hadir: 1, alfa: 15, total: 16)
+                  : const AttendanceSummary(),
             );
           }),
         ],
@@ -79,13 +86,13 @@ void main() {
     await tester.tap(find.byTooltip('Minggu berikutnya'));
     await tester.pumpAndSettle();
 
-    expect(requestedQueries, hasLength(1));
-    expect(requestedQueries.single.jadwalId, 'schedule-1');
+    expect(requestedQueries, hasLength(2));
+    expect(requestedQueries.last.jadwalId, 'schedule-1');
     expect(
       DateTime(
-        requestedQueries.single.tanggal.year,
-        requestedQueries.single.tanggal.month,
-        requestedQueries.single.tanggal.day,
+        requestedQueries.last.tanggal.year,
+        requestedQueries.last.tanggal.month,
+        requestedQueries.last.tanggal.day,
       ),
       DateTime(today.year, today.month, today.day + 7),
     );
