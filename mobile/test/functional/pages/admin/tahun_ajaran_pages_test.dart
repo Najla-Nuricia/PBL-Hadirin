@@ -25,29 +25,20 @@ void main() {
     await tester.tap(find.text('Masuk'));
     await tester.pumpAndSettle();
 
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AdminRoutePaths.dataAkademik,
-    );
+    expect(router.state.uri.path, AdminRoutePaths.dataAkademik);
 
     // Open Tahun Ajaran module
     await tester.tap(find.text('Tahun Ajaran'));
     await tester.pumpAndSettle();
 
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AdminRoutePaths.tahunAjaran,
-    );
+    expect(router.state.uri.path, AdminRoutePaths.tahunAjaran);
     expect(find.byTooltip('Kembali'), findsOneWidget);
 
     // Test back button on TahunAjaranListPage -> returns to data akademik
     await tester.tap(find.byTooltip('Kembali'));
     await tester.pumpAndSettle();
 
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AdminRoutePaths.dataAkademik,
-    );
+    expect(router.state.uri.path, AdminRoutePaths.dataAkademik);
 
     // Go back to Tahun Ajaran module
     await tester.tap(find.text('Tahun Ajaran'));
@@ -65,9 +56,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Tahun Ajaran'), findsWidgets);
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AdminRoutePaths.tahunAjaran,
-    );
+    expect(router.state.uri.path, AdminRoutePaths.tahunAjaran);
   });
 }

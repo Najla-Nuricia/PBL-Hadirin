@@ -29,27 +29,30 @@ class AdminNavigationShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
-      body: navigationShell,
-      bottomNavigationBar: GlassDock(
-        child: NavigationBar(
-          selectedIndex: navigationShell.currentIndex,
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          onDestinationSelected: (index) {
-            navigationShell.goBranch(
-              index,
-              initialLocation: index == navigationShell.currentIndex,
-            );
-          },
-          destinations: [
-            for (final item in _adminNavbarItems)
-              NavigationDestination(
-                icon: Icon(item.icon),
-                selectedIcon: Icon(item.selectedIcon),
-                label: item.label,
-              ),
-          ],
+    return PopScope<Object?>(
+      canPop: GoRouter.of(context).canPop(),
+      child: Scaffold(
+        backgroundColor: AppColors.canvas,
+        body: navigationShell,
+        bottomNavigationBar: GlassDock(
+          child: NavigationBar(
+            selectedIndex: navigationShell.currentIndex,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+            onDestinationSelected: (index) {
+              navigationShell.goBranch(
+                index,
+                initialLocation: index == navigationShell.currentIndex,
+              );
+            },
+            destinations: [
+              for (final item in _adminNavbarItems)
+                NavigationDestination(
+                  icon: Icon(item.icon),
+                  selectedIcon: Icon(item.selectedIcon),
+                  label: item.label,
+                ),
+            ],
+          ),
         ),
       ),
     );

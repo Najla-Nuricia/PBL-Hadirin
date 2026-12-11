@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/data/auth/secure_auth_session_store.dart';
 import 'package:mobile/data/mhs/dummy_student_auth_repository.dart';
 import 'package:mobile/data/mhs/student_account.dart';
 
@@ -12,7 +13,8 @@ void main() {
 
   late DummyStudentAuthRepository repository;
 
-  setUp(() {
+  setUp(() async {
+    MemoryAuthSessionStore.clearAll();
     repository = DummyStudentAuthRepository(latency: Duration.zero);
   });
 
@@ -35,9 +37,25 @@ void main() {
 
     expect(repository.currentAccount?.nim, nim);
 
-    repository.logout();
+    await repository.logout();
 
     expect(repository.currentAccount, isNull);
+  });
+
+  test('restores a saved session after creating a new repository', () async {
+    final nim = DummyStudentAuthRepository.demoAccount.nim;
+    await repository.login(
+      nim: nim,
+      password: DummyStudentAuthRepository.demoAccount.password,
+    );
+    final restartedRepository = DummyStudentAuthRepository(
+      latency: Duration.zero,
+    );
+
+    await restartedRepository.restoreSession();
+
+    expect(restartedRepository.currentAccount?.nim, nim);
+    expect(await MemoryAuthSessionStore().readActiveRole(), 'student');
   });
 
   test('rejects an unknown NIM or a wrong password', () async {

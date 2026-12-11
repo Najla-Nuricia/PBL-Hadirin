@@ -61,21 +61,6 @@ export const LOCATORS = {
       submitButton: '~Masuk',
       errorSnackbar: '~Email atau password salah.',
     },
-    register: {
-      title: '~Registrasi Dosen',
-      fullNameField:
-        'android=new UiSelector().className("android.widget.EditText").instance(0)',
-      staffIdField:
-        'android=new UiSelector().className("android.widget.EditText").instance(1)',
-      emailField:
-        'android=new UiSelector().className("android.widget.EditText").instance(2)',
-      passwordField:
-        'android=new UiSelector().className("android.widget.EditText").instance(3)',
-      confirmPasswordField:
-        'android=new UiSelector().className("android.widget.EditText").instance(4)',
-      submitButton: '~Daftar',
-      successSnackbar: '~Registrasi dosen berhasil. Silakan login.',
-    },
     attendance: {
       title: '~Cek Daftar Presensi',
       // Kotak tanggal berisi teks "Kamis, 13 November 2026"; instance(0)

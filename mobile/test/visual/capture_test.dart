@@ -151,7 +151,6 @@ void main() {
     await start(tester, router);
     final routes = {
       'd01-login': LecturerRoutePaths.login,
-      'd02-registrasi': LecturerRoutePaths.register,
       'd03-cek-presensi': LecturerRoutePaths.kehadiran,
       'd04-daftar': LecturerRoutePaths.daftarKehadiran,
       'd06-profil': LecturerRoutePaths.profil,

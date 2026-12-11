@@ -27,20 +27,14 @@ void main() {
     await tester.enterText(loginFields.at(1), '123');
     await tester.tap(find.text('Masuk'));
     await tester.pumpAndSettle();
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AdminRoutePaths.dataAkademik,
-    );
+    expect(router.state.uri.path, AdminRoutePaths.dataAkademik);
 
     // Ruangan: halaman QR -> form tambah -> kembali.
     await tester.ensureVisible(find.text('Ruangan').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ruangan').first);
     await tester.pumpAndSettle();
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AdminRoutePaths.ruangan,
-    );
+    expect(router.state.uri.path, AdminRoutePaths.ruangan);
     expect(find.text('Tambah'), findsOneWidget);
     expect(find.byTooltip('Kembali'), findsOneWidget);
 
@@ -51,10 +45,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Kembali'));
     await tester.pumpAndSettle();
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AdminRoutePaths.ruangan,
-    );
+    expect(router.state.uri.path, AdminRoutePaths.ruangan);
     await tester.tap(find.byTooltip('Kembali'));
     await tester.pumpAndSettle();
 
@@ -63,10 +54,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dosen').first);
     await tester.pumpAndSettle();
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AdminRoutePaths.dosen,
-    );
+    expect(router.state.uri.path, AdminRoutePaths.dosen);
     await tester.tap(find.text('Tambah'));
     await tester.pumpAndSettle();
     expect(find.text('Tambah Dosen'), findsOneWidget);
@@ -87,10 +75,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Kelas').first);
     await tester.pumpAndSettle();
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AdminRoutePaths.kelas,
-    );
+    expect(router.state.uri.path, AdminRoutePaths.kelas);
     await tester.tap(find.text('Tambah'));
     await tester.pumpAndSettle();
     expect(find.text('Tambah Kelas'), findsOneWidget);
@@ -102,47 +87,47 @@ void main() {
     );
   });
 
-  testWidgets('default studentRouter memuat rute QR Ruangan dan list Dosen/Kelas', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'default studentRouter memuat rute QR Ruangan dan list Dosen/Kelas',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    // Aplikasi-default memakai studentRouter (APP_ROLE=student), yang juga
-    // mendaftarkan seluruh rute admin — termasuk halaman QR dan list data.
-    final router = createStudentRouter();
-    addTearDown(router.dispose);
-    await tester.pumpWidget(
-      MaterialApp.router(routerConfig: router, theme: AppTheme.light),
-    );
-    await tester.pumpAndSettle();
-
-    const modules = {
-      'Ruangan': AdminRoutePaths.ruangan,
-      'Dosen': AdminRoutePaths.dosen,
-      'Kelas': AdminRoutePaths.kelas,
-    };
-    for (final entry in modules.entries) {
-      router.go(AdminRoutePaths.dataAkademik);
-      await tester.pumpAndSettle();
-
-      final menu = find.text(entry.key).first;
-      await tester.ensureVisible(menu);
-      await tester.pumpAndSettle();
-      await tester.tap(menu);
-      await tester.pumpAndSettle();
-
-      expect(
-        router.routeInformationProvider.value.uri.path,
-        entry.value,
-        reason: 'Menu ${entry.key} harus membuka ${entry.value}',
+      // Aplikasi-default memakai studentRouter (APP_ROLE=student), yang juga
+      // mendaftarkan seluruh rute admin — termasuk halaman QR dan list data.
+      final router = createStudentRouter();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(routerConfig: router, theme: AppTheme.light),
       );
-      expect(find.text('Tambah'), findsOneWidget);
-      expect(find.byTooltip('Kembali'), findsOneWidget);
-    }
-  });
+      await tester.pumpAndSettle();
+
+      const modules = {
+        'Ruangan': AdminRoutePaths.ruangan,
+        'Dosen': AdminRoutePaths.dosen,
+        'Kelas': AdminRoutePaths.kelas,
+      };
+      for (final entry in modules.entries) {
+        router.go(AdminRoutePaths.dataAkademik);
+        await tester.pumpAndSettle();
+
+        final menu = find.text(entry.key).first;
+        await tester.ensureVisible(menu);
+        await tester.pumpAndSettle();
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        expect(
+          router.state.uri.path,
+          entry.value,
+          reason: 'Menu ${entry.key} harus membuka ${entry.value}',
+        );
+        expect(find.text('Tambah'), findsOneWidget);
+        expect(find.byTooltip('Kembali'), findsOneWidget);
+      }
+    },
+  );
 
   testWidgets('studentRouter membuka menu Mahasiswa ke halaman kelola', (
     tester,
@@ -168,10 +153,7 @@ void main() {
     await tester.tap(menu);
     await tester.pumpAndSettle();
 
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AdminRoutePaths.mahasiswa,
-    );
+    expect(router.state.uri.path, AdminRoutePaths.mahasiswa);
     expect(find.byType(MahasiswaListPage), findsOneWidget);
   });
 }

@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../data/mhs/student_data_service.dart';
@@ -218,11 +217,14 @@ class _SuratPageState extends State<_SuratForm> {
 
     return Scaffold(
       appBar: SkyAppBar(
-        leading: IconButton(
-          onPressed: () => context.go('/mhs/beranda'),
-          icon: const Icon(PhosphorIconsRegular.arrowLeft),
-          tooltip: 'Kembali',
-        ),
+        automaticallyImplyLeading: false,
+        leading: Navigator.of(context).canPop()
+            ? IconButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: const Icon(PhosphorIconsRegular.arrowLeft),
+                tooltip: 'Kembali',
+              )
+            : null,
         title: const Text('Upload Surat'),
       ),
       body: AuroraBackground(

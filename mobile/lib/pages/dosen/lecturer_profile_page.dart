@@ -49,10 +49,23 @@ class _LecturerProfilePageState extends ConsumerState<LecturerProfilePage> {
       email: _profile.email,
     );
     if (!shouldLogout || !mounted) return;
-    lecturerAuthRepository.logout();
+    try {
+      await lecturerAuthRepository.logout();
+    } catch (error) {
+      if (!mounted) return;
+      _showLogoutError(error);
+      return;
+    }
+    if (!mounted) return;
     ref.invalidate(dosenDashboardProvider);
     ref.read(attendanceQueryProvider.notifier).clear();
     context.go(LecturerRoutePaths.login);
+  }
+
+  void _showLogoutError(Object error) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Gagal keluar: $error')));
   }
 
   Future<void> _pickPhoto() async {
@@ -105,7 +118,6 @@ class _LecturerProfilePageState extends ConsumerState<LecturerProfilePage> {
     return Scaffold(
       appBar: LecturerAppBar(
         title: 'Informasi Akun',
-        onBack: () => context.go(LecturerRoutePaths.beranda),
         actions: [
           IconButton(
             tooltip: 'Muat ulang data akun',
@@ -494,7 +506,10 @@ class _LecturerActionRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                const Icon(PhosphorIconsRegular.caretRight, color: AppColors.inkFaint),
+                const Icon(
+                  PhosphorIconsRegular.caretRight,
+                  color: AppColors.inkFaint,
+                ),
               ],
             ),
           ),

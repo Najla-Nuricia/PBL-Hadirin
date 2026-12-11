@@ -17,14 +17,15 @@ final dosenDashboardProvider = FutureProvider<DosenDashboard>((ref) {
 
 /// Opsi mata kuliah dari backend, bergantung pada kelas + tanggal.
 final dosenMatkulProvider =
-    FutureProvider.family<List<MatkulOption>, ({String kelasId, DateTime tanggal})>(
-  (ref, query) {
-    return dosenDataService.loadMatkulOptions(
-      kelasId: query.kelasId,
-      tanggal: query.tanggal,
-    );
-  },
-);
+    FutureProvider.family<
+      List<MatkulOption>,
+      ({String kelasId, DateTime tanggal})
+    >((ref, query) {
+      return dosenDataService.loadMatkulOptions(
+        kelasId: query.kelasId,
+        tanggal: query.tanggal,
+      );
+    });
 
 /// Jadwal & tanggal yang dipilih di halaman Cek Daftar Presensi.
 class AttendanceQuery {
@@ -54,8 +55,8 @@ class AttendanceQueryNotifier extends Notifier<AttendanceQuery?> {
 
 final attendanceQueryProvider =
     NotifierProvider<AttendanceQueryNotifier, AttendanceQuery?>(
-  AttendanceQueryNotifier.new,
-);
+      AttendanceQueryNotifier.new,
+    );
 
 /// Daftar hadir mahasiswa (`GET /dosen/jadwal/{jadwal_id}/kehadiran`).
 final attendanceSessionProvider = FutureProvider<AttendanceSession>((ref) {
@@ -63,6 +64,18 @@ final attendanceSessionProvider = FutureProvider<AttendanceSession>((ref) {
   if (query == null) return LecturerDummyData.session;
   return dosenDataService.loadKehadiran(query.jadwalId, tanggal: query.tanggal);
 });
+
+/// Rekap satu jadwal pada tanggal tertentu untuk kartu jadwal.
+final scheduleAttendanceProvider =
+    FutureProvider.family<
+      AttendanceSession,
+      ({String jadwalId, DateTime tanggal})
+    >(
+      (ref, query) => dosenDataService.loadKehadiran(
+        query.jadwalId,
+        tanggal: query.tanggal,
+      ),
+    );
 
 final lecturerProfileProvider = Provider<LecturerProfile>((ref) {
   return currentLecturerProfile();
@@ -78,8 +91,8 @@ class AttendanceFilterNotifier extends Notifier<AttendanceStatus?> {
 
 final attendanceFilterProvider =
     NotifierProvider<AttendanceFilterNotifier, AttendanceStatus?>(
-  AttendanceFilterNotifier.new,
-);
+      AttendanceFilterNotifier.new,
+    );
 
 final filteredStudentsProvider = Provider<List<StudentAttendance>>((ref) {
   final students =
@@ -90,7 +103,10 @@ final filteredStudentsProvider = Provider<List<StudentAttendance>>((ref) {
   return students.where((s) => s.status == filter).toList();
 });
 
-final studentByIdProvider = Provider.family<StudentAttendance?, String>((ref, id) {
+final studentByIdProvider = Provider.family<StudentAttendance?, String>((
+  ref,
+  id,
+) {
   final students =
       ref.watch(attendanceSessionProvider).value?.students ??
       const <StudentAttendance>[];
@@ -113,5 +129,5 @@ class LeaveDecisionNotifier extends Notifier<Map<String, LeaveDecision>> {
 
 final leaveDecisionProvider =
     NotifierProvider<LeaveDecisionNotifier, Map<String, LeaveDecision>>(
-  LeaveDecisionNotifier.new,
-);
+      LeaveDecisionNotifier.new,
+    );

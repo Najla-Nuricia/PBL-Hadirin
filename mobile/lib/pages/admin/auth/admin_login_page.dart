@@ -87,7 +87,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                       alignment: Alignment.centerLeft,
                       child: IconButton(
                         onPressed: () =>
-                            context.push(AdminRoutePaths.onboardingRole),
+                            context.go(AdminRoutePaths.onboardingRole),
                         tooltip: 'Kembali',
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.white,

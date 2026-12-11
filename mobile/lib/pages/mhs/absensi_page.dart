@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 
@@ -21,7 +22,9 @@ import 'face_verification_page.dart';
 /// 1. Pindai kode QR statis pada pintu ruangan kelas untuk verifikasi lokasi/ruangan.
 /// 2. Buka kamera verifikasi wajah live untuk mencatat presensi resmi.
 class AbsensiPage extends StatefulWidget {
-  const AbsensiPage({super.key});
+  const AbsensiPage({this.locationServiceOverride, super.key});
+
+  final LocationService? locationServiceOverride;
 
   @override
   State<AbsensiPage> createState() => _AbsensiPageState();
@@ -45,6 +48,7 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
   DeviceLocation? _location;
   bool _isLocating = false;
   String? _locationError;
+  Timer? _locationTimer;
 
   MobileScannerController? _qrScanner;
   bool _isStartingQrScanner = false;
@@ -81,6 +85,8 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _locationTimer?.cancel();
+    _locationTimer = null;
     _qrScanner?.dispose();
     _qrScanner = null;
     _tokenController.dispose();
@@ -115,15 +121,29 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
     }
   }
 
+  static const Duration _locationTimeout = Duration(seconds: 20);
+  int _locationRequestId = 0;
+
   Future<void> _refreshLocation() async {
-    if (_isLocating) return;
+    final requestId = ++_locationRequestId;
     setState(() {
       _isLocating = true;
       _locationError = null;
     });
+    _locationTimer?.cancel();
+    _locationTimer = Timer(_locationTimeout, () {
+      if (!mounted || requestId != _locationRequestId) return;
+      _locationRequestId++;
+      setState(() {
+        _isLocating = false;
+        _locationError = 'Lokasi belum terdeteksi. Pastikan GPS aktif, lalu tekan muat ulang.';
+      });
+    });
+
     try {
-      final location = await locationService.currentPosition();
-      if (!mounted) return;
+      final location = await (widget.locationServiceOverride ?? locationService)
+          .currentPosition();
+      if (!mounted || requestId != _locationRequestId) return;
       setState(() {
         _location = location;
         if (_failure?.recovery == PresensiRecovery.refreshLocation) {
@@ -131,15 +151,20 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
         }
       });
     } on LocationException catch (error) {
-      if (mounted) setState(() => _locationError = error.message);
+      if (!mounted || requestId != _locationRequestId) return;
+      setState(() => _locationError = error.message);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestId != _locationRequestId) return;
       setState(
         () => _locationError =
             'Lokasi belum bisa dibaca. Pastikan GPS aktif, lalu coba lagi.',
       );
     } finally {
-      if (mounted) setState(() => _isLocating = false);
+      if (mounted && requestId == _locationRequestId) {
+        _locationTimer?.cancel();
+        _locationTimer = null;
+        setState(() => _isLocating = false);
+      }
     }
   }
 
@@ -206,7 +231,13 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
     final trimmed = raw.trim();
     final uri = Uri.tryParse(trimmed);
     if (uri != null && uri.hasQuery) {
-      for (final key in const ['qr_token', 'token', 'code', 'room', 'ruangan']) {
+      for (final key in const [
+        'qr_token',
+        'token',
+        'code',
+        'room',
+        'ruangan',
+      ]) {
         final value = uri.queryParameters[key]?.trim();
         if (value != null && value.isNotEmpty) return value;
       }
@@ -215,7 +246,13 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
       try {
         final decoded = jsonDecode(trimmed);
         if (decoded is Map) {
-          for (final key in const ['qr_token', 'token', 'code', 'room_code', 'ruangan_kode']) {
+          for (final key in const [
+            'qr_token',
+            'token',
+            'code',
+            'room_code',
+            'ruangan_kode',
+          ]) {
             final value = decoded[key];
             if (value is String && value.trim().isNotEmpty) {
               return value.trim();
@@ -289,8 +326,7 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
           SnackBar(
             backgroundColor: AppColors.hadir,
             content: Text(
-              roomResult['message'] as String? ??
-                  'Pintu ruangan terverifikasi! Silakan lanjut ke verifikasi wajah.',
+              roomResult['message'] as String? ?? 'Pintu ruangan terverifikasi! Silakan lanjut ke verifikasi wajah.',
             ),
           ),
         );
@@ -335,11 +371,14 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
     if (!mounted) return;
 
     final session = _selectedSession;
-    final course = (_verifiedRoomData?['matkul_nama'] as String?) ??
+    final course =
+        (_verifiedRoomData?['matkul_nama'] as String?) ??
         (session?['matkul_nama'] as String?);
-    final room = (_verifiedRoomData?['ruangan_nama'] as String?) ??
+    final room =
+        (_verifiedRoomData?['ruangan_nama'] as String?) ??
         (session?['ruangan_nama'] as String?);
-    final sessionId = (_verifiedRoomData?['sesi_presensi_id'] as String?) ??
+    final sessionId =
+        (_verifiedRoomData?['sesi_presensi_id'] as String?) ??
         (session?['sesi_presensi_id'] as String?);
 
     final result = await Navigator.of(context, rootNavigator: true)
@@ -374,11 +413,14 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
 
     return Scaffold(
       appBar: SkyAppBar(
-        leading: IconButton(
-          icon: const Icon(PhosphorIconsRegular.arrowLeft),
-          tooltip: 'Kembali',
-          onPressed: () => context.go(StudentRoutePaths.beranda),
-        ),
+        automaticallyImplyLeading: false,
+        leading: Navigator.of(context).canPop()
+            ? IconButton(
+                icon: const Icon(PhosphorIconsRegular.arrowLeft),
+                tooltip: 'Kembali',
+                onPressed: () => Navigator.of(context).maybePop(),
+              )
+            : null,
         title: const Text('Presensi'),
         actions: [
           if (receipt == null)
@@ -394,7 +436,8 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
           child: receipt != null
               ? PresensiReceipt(
                   data: receipt,
-                  fallbackCourse: (_verifiedRoomData?['matkul_nama'] as String?) ??
+                  fallbackCourse:
+                      (_verifiedRoomData?['matkul_nama'] as String?) ??
                       (_selectedSession?['matkul_nama'] as String?),
                   onDone: () => context.go(StudentRoutePaths.beranda),
                   onHistory: () => context.go(StudentRoutePaths.riwayat),
@@ -438,7 +481,8 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
                       ),
                       child: AppGradientButton(
                         onPressed: _isSubmitting ? null : _openFaceScan,
-                        icon: _verifiedRoomData != null ||
+                        icon:
+                            _verifiedRoomData != null ||
                                 !studentAuthRepository.hasRemoteSession
                             ? PhosphorIconsDuotone.userFocus
                             : PhosphorIconsRegular.lock,
@@ -462,7 +506,8 @@ class _AbsensiPageState extends State<AbsensiPage> with WidgetsBindingObserver {
     return [
       const AppPageHeading(
         title: 'Presensi Perkuliahan',
-        description: 'Pindai QR pintu kelas terlebih dahulu, lalu lakukan scan wajah.',
+        description:
+            'Pindai QR pintu kelas terlebih dahulu, lalu lakukan scan wajah.',
       ),
       _buildSessionInfo(context),
       if (verifiedRoom != null) ...[

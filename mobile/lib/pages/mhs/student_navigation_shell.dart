@@ -46,39 +46,42 @@ class StudentNavigationShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: navigationShell,
-      bottomNavigationBar: showNavbar
-          ? GlassDock(
-              child: NavigationBar(
-                selectedIndex: navigationShell.currentIndex,
-                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                onDestinationSelected: (index) {
-                  navigationShell.goBranch(
-                    index,
-                    initialLocation: index == navigationShell.currentIndex,
-                  );
-                },
-                destinations: [
-                  for (final (index, item) in _studentNavbarItems.indexed)
-                    if (index == _absensiIndex)
-                      // Aksi utama mahasiswa ditonjolkan sebagai tombol bulat
-                      // bergradien di tengah dock, terpilih atau tidak.
-                      NavigationDestination(
-                        icon: _ScanOrb(icon: item.icon),
-                        selectedIcon: _ScanOrb(icon: item.selectedIcon),
-                        label: item.label,
-                      )
-                    else
-                      NavigationDestination(
-                        icon: Icon(item.icon),
-                        selectedIcon: Icon(item.selectedIcon),
-                        label: item.label,
-                      ),
-                ],
-              ),
-            )
-          : null,
+    return PopScope<Object?>(
+      canPop: GoRouter.of(context).canPop(),
+      child: Scaffold(
+        body: navigationShell,
+        bottomNavigationBar: showNavbar
+            ? GlassDock(
+                child: NavigationBar(
+                  selectedIndex: navigationShell.currentIndex,
+                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                  onDestinationSelected: (index) {
+                    navigationShell.goBranch(
+                      index,
+                      initialLocation: index == navigationShell.currentIndex,
+                    );
+                  },
+                  destinations: [
+                    for (final (index, item) in _studentNavbarItems.indexed)
+                      if (index == _absensiIndex)
+                        // Aksi utama mahasiswa ditonjolkan sebagai tombol bulat
+                        // bergradien di tengah dock, terpilih atau tidak.
+                        NavigationDestination(
+                          icon: _ScanOrb(icon: item.icon),
+                          selectedIcon: _ScanOrb(icon: item.selectedIcon),
+                          label: item.label,
+                        )
+                      else
+                        NavigationDestination(
+                          icon: Icon(item.icon),
+                          selectedIcon: Icon(item.selectedIcon),
+                          label: item.label,
+                        ),
+                  ],
+                ),
+              )
+            : null,
+      ),
     );
   }
 }

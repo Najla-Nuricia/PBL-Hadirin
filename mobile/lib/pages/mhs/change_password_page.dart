@@ -3,7 +3,6 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/mhs/dummy_student_auth_repository.dart';
-import '../../routing/student_route_paths.dart';
 import '../../theme/style/auth_style.dart';
 import '../../widgets/widgets.dart';
 import 'auth/widgets/auth_buttons.dart';
@@ -109,7 +108,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     return Scaffold(
       appBar: SkyAppBar(
         leading: IconButton(
-          onPressed: () => context.go(StudentRoutePaths.beranda),
+          onPressed: () => context.pop(),
           tooltip: 'Kembali',
           icon: const Icon(PhosphorIconsRegular.arrowLeft),
         ),

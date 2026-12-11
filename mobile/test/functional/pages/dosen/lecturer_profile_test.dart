@@ -4,9 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/routing/lecturer_route_paths.dart';
 import 'package:mobile/routing/lecturer_router.dart';
 import 'package:mobile/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('lecturer profile and navigation are available', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -24,6 +26,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Informasi Akun'), findsOneWidget);
+    expect(find.byTooltip('Kembali'), findsNothing);
     expect(find.text('Dr. Andi Pratama, S.T., M.Kom.'), findsOneWidget);
     expect(find.text('NIP/NIDN'), findsOneWidget);
     expect(find.text('Kehadiran'), findsOneWidget);
@@ -53,6 +56,7 @@ void main() {
   testWidgets('tapping Keluar asks for confirmation before logging out', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

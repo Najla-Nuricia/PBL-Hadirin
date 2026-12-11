@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../api_config.dart';
+import '../auth/secure_auth_session_store.dart';
 import 'admin_account.dart';
 
 /// Error dari backend saat autentikasi admin.
@@ -30,9 +31,11 @@ class AdminAuthRepository extends ChangeNotifier {
     http.Client? httpClient,
     this.useRemoteApi = true,
     bool? allowDemoFallback,
+    AuthSessionStore? sessionStore,
   }) : _client = httpClient ?? http.Client(),
        allowDemoFallback =
-           allowDemoFallback ?? (!useRemoteApi || _isTestEnvironment());
+           allowDemoFallback ?? (!useRemoteApi || _isTestEnvironment()),
+       _sessionStore = sessionStore ?? defaultAuthSessionStore;
 
   static const demoUsername = 'admin';
   static const demoPassword = '123';
@@ -47,6 +50,7 @@ class AdminAuthRepository extends ChangeNotifier {
   static const _demoLatency = Duration(milliseconds: 300);
 
   final http.Client _client;
+  final AuthSessionStore _sessionStore;
   final bool useRemoteApi;
 
   /// Demo fallback hanya untuk QA offline / flutter test. Bisa dipaksa mati
@@ -54,11 +58,47 @@ class AdminAuthRepository extends ChangeNotifier {
   final bool allowDemoFallback;
 
   String? currentAccessToken;
+  String? currentRefreshToken;
+  DateTime? currentTokenExpiresAt;
   AdminAccount? _currentAccount;
   String? _currentPassword;
 
   AdminAccount? get currentAccount => _currentAccount;
   bool get hasRemoteSession => useRemoteApi && currentAccessToken != null;
+
+  Future<void> restoreSession() async {
+    final session = await _sessionStore.read('admin');
+    if (session == null) return;
+    if (isStoredSessionExpired(session)) {
+      await _clearSession();
+      return;
+    }
+
+    final accountData = session['account'];
+    if (accountData is! Map<String, dynamic>) {
+      await _clearSession();
+      return;
+    }
+    final username = accountData['username'];
+    if (username is! String || username.isEmpty) {
+      await _clearSession();
+      return;
+    }
+
+    final token = session['access_token'] as String?;
+    _currentAccount = AdminAccount(
+      username: username,
+      name: accountData['name'] as String? ?? 'Administrator',
+      role: accountData['role'] as String? ?? 'Admin',
+      email: accountData['email'] as String? ?? '',
+      token: token,
+    );
+    currentAccessToken = token;
+    currentRefreshToken = session['refresh_token'] as String?;
+    currentTokenExpiresAt = _storedExpiry(session);
+    _currentPassword = session['local_password'] as String?;
+    notifyListeners();
+  }
 
   static bool _isTestEnvironment() =>
       !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
@@ -83,6 +123,10 @@ class AdminAuthRepository extends ChangeNotifier {
     required String password,
   }) async {
     final identifier = username.trim();
+    AdminAccount? remoteAccount;
+    String? remoteToken;
+    String? remoteRefreshToken;
+    DateTime? remoteExpiresAt;
 
     if (useRemoteApi && identifier.isNotEmpty) {
       try {
@@ -110,17 +154,21 @@ class AdminAuthRepository extends ChangeNotifier {
               token: token,
               expiresIn: (data['expires_in'] as num?)?.toInt(),
             );
-            currentAccessToken = token;
-            _currentPassword = password;
-            _currentAccount = account;
-            notifyListeners();
-            return account;
-          }
-
-          if (response.statusCode == 401 ||
+            remoteAccount = account;
+            remoteToken = token;
+            remoteRefreshToken = data['refresh_token'] as String?;
+            final expiresIn = account.expiresIn;
+            if (expiresIn != null) {
+              remoteExpiresAt = DateTime.now().add(
+                Duration(seconds: expiresIn),
+              );
+            } else {
+              remoteExpiresAt = jwtExpiresAt(token);
+            }
+          } else if (response.statusCode == 401 ||
               response.statusCode == 403 ||
               response.statusCode == 422) {
-            _clearSession();
+            await _clearSession();
             final detail = _extractDetail(
               response,
               'Username atau password admin salah.',
@@ -133,15 +181,15 @@ class AdminAuthRepository extends ChangeNotifier {
               detail,
               statusCode: response.statusCode,
             );
+          } else {
+            throw AdminRemoteApiException(
+              _extractDetail(
+                response,
+                'Login admin gagal (${response.statusCode}).',
+              ),
+              statusCode: response.statusCode,
+            );
           }
-
-          throw AdminRemoteApiException(
-            _extractDetail(
-              response,
-              'Login admin gagal (${response.statusCode}).',
-            ),
-            statusCode: response.statusCode,
-          );
         }
       } on AdminRemoteApiException {
         rethrow;
@@ -152,8 +200,24 @@ class AdminAuthRepository extends ChangeNotifier {
             'Pastikan server backend sedang aktif.',
           );
         }
-        _clearSession();
+        await _clearSession();
       }
+    }
+
+    if (remoteAccount != null) {
+      await _persistSession(
+        remoteAccount,
+        token: remoteToken,
+        refreshToken: remoteRefreshToken,
+        expiresAt: remoteExpiresAt,
+      );
+      currentAccessToken = remoteToken;
+      currentRefreshToken = remoteRefreshToken;
+      currentTokenExpiresAt = remoteExpiresAt;
+      _currentPassword = null;
+      _currentAccount = remoteAccount;
+      notifyListeners();
+      return remoteAccount;
     }
 
     return _loginDemo(identifier, password);
@@ -180,12 +244,18 @@ class AdminAuthRepository extends ChangeNotifier {
           token: token,
           expiresIn: _currentAccount!.expiresIn,
         );
+        await _persistSession(
+          updated,
+          token: token,
+          refreshToken: currentRefreshToken,
+          expiresAt: currentTokenExpiresAt ?? jwtExpiresAt(token),
+        );
         _currentAccount = updated;
         notifyListeners();
         return updated;
       }
       if (response.statusCode == 401 || response.statusCode == 403) {
-        logout();
+        await logout();
         return null;
       }
       throw AdminRemoteApiException(
@@ -202,13 +272,21 @@ class AdminAuthRepository extends ChangeNotifier {
   Future<AdminAccount?> _loginDemo(String identifier, String password) async {
     await Future<void>.delayed(_demoLatency);
     if (identifier == demoUsername && password == demoPassword) {
+      await _persistSession(
+        demoAccount,
+        token: null,
+        expiresAt: null,
+        localPassword: password,
+      );
       _currentAccount = demoAccount;
       _currentPassword = password;
       currentAccessToken = null;
+      currentRefreshToken = null;
+      currentTokenExpiresAt = null;
       notifyListeners();
       return demoAccount;
     }
-    _clearSession();
+    await _clearSession();
     return null;
   }
 
@@ -240,7 +318,7 @@ class AdminAuthRepository extends ChangeNotifier {
 
         if (!_isFlutterMockHttpResponse(response)) {
           if (response.statusCode == 200) {
-            _applyEmail(normalized);
+            await _applyEmail(normalized);
             return true;
           }
           throw AdminRemoteApiException(
@@ -263,7 +341,7 @@ class AdminAuthRepository extends ChangeNotifier {
         currentPassword != _currentPassword) {
       throw const AdminRemoteApiException('Kata sandi saat ini tidak sesuai.');
     }
-    _applyEmail(normalized);
+    await _applyEmail(normalized);
     return true;
   }
 
@@ -322,14 +400,24 @@ class AdminAuthRepository extends ChangeNotifier {
       return false;
     }
     _currentPassword = newPassword;
+    final account = _currentAccount;
+    if (account != null) {
+      await _persistSession(
+        account,
+        token: currentAccessToken,
+        refreshToken: currentRefreshToken,
+        expiresAt: currentTokenExpiresAt,
+        localPassword: newPassword,
+      );
+    }
     notifyListeners();
     return true;
   }
 
-  void _applyEmail(String email) {
+  Future<void> _applyEmail(String email) async {
     final account = _currentAccount;
     if (account == null) return;
-    _currentAccount = AdminAccount(
+    final updated = AdminAccount(
       username: account.username,
       name: account.name,
       role: account.role,
@@ -337,17 +425,55 @@ class AdminAuthRepository extends ChangeNotifier {
       token: account.token,
       expiresIn: account.expiresIn,
     );
+    await _persistSession(
+      updated,
+      token: currentAccessToken,
+      refreshToken: currentRefreshToken,
+      expiresAt: currentTokenExpiresAt ?? jwtExpiresAt(currentAccessToken),
+      localPassword: _currentPassword,
+    );
+    _currentAccount = updated;
     notifyListeners();
   }
 
-  void _clearSession() {
+  Future<void> _persistSession(
+    AdminAccount account, {
+    required String? token,
+    required DateTime? expiresAt,
+    String? refreshToken,
+    String? localPassword,
+  }) => _sessionStore.write(
+    'admin',
+    createStoredSession(
+      accessToken: token,
+      refreshToken: refreshToken,
+      expiresAt: expiresAt,
+      account: {
+        'username': account.username,
+        'name': account.name,
+        'role': account.role,
+        'email': account.email,
+      },
+      localPassword: localPassword,
+    ),
+  );
+
+  Future<void> _clearSession() async {
+    await _sessionStore.delete('admin');
     currentAccessToken = null;
+    currentRefreshToken = null;
+    currentTokenExpiresAt = null;
     _currentAccount = null;
     _currentPassword = null;
     notifyListeners();
   }
 
-  void logout() => _clearSession();
+  Future<void> logout() => _clearSession();
+
+  DateTime? _storedExpiry(Map<String, Object?> session) {
+    final value = session['expires_at'];
+    return value is int ? DateTime.fromMillisecondsSinceEpoch(value) : null;
+  }
 }
 
 final adminAuthRepository = AdminAuthRepository();

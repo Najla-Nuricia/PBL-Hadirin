@@ -21,7 +21,7 @@ const dummyAttendanceSummary = StudentAttendanceSummary(
   alfa: 1,
 );
 
-enum AttendanceStatus { hadir, izin, sakit, alfa }
+enum AttendanceStatus { hadir, izin, sakit, belumAbsen, alfa }
 
 class StudentAttendanceRecord {
   const StudentAttendanceRecord({
@@ -29,6 +29,8 @@ class StudentAttendanceRecord {
     required this.courseName,
     required this.time,
     required this.status,
+    this.lecturerName,
+    this.className,
     this.kehadiranId,
     this.dokumenUrl,
     this.dokumenPath,
@@ -40,6 +42,8 @@ class StudentAttendanceRecord {
   final String courseName;
   final String time;
   final AttendanceStatus status;
+  final String? lecturerName;
+  final String? className;
   final String? kehadiranId;
 
   /// Signed URL surat yang diunggah mahasiswa lewat pengajuan.
@@ -48,8 +52,7 @@ class StudentAttendanceRecord {
   final String? jenisPengajuan;
   final String? statusPengajuan;
 
-  bool get hasDocument =>
-      dokumenUrl != null && dokumenUrl!.trim().isNotEmpty;
+  bool get hasDocument => dokumenUrl != null && dokumenUrl!.trim().isNotEmpty;
 
   String get documentName {
     final raw = dokumenPath ?? '';
@@ -60,34 +63,44 @@ class StudentAttendanceRecord {
 
 const dummyAttendanceRecords = [
   StudentAttendanceRecord(
-    date: '14',
+    date: '2026-11-14',
     courseName: 'Pemrograman Web',
     time: '10:05',
     status: AttendanceStatus.hadir,
+    lecturerName: 'Budi Santoso, S.T., M.T.',
+    className: 'TI-3A',
   ),
   StudentAttendanceRecord(
-    date: '13',
+    date: '2026-11-13',
     courseName: 'Basis Data',
     time: '10:02',
     status: AttendanceStatus.izin,
+    lecturerName: 'R. Ardinawati, M.Kom.',
+    className: 'TI-3A',
   ),
   StudentAttendanceRecord(
-    date: '13',
+    date: '2026-11-12',
     courseName: 'Interaksi Manusia Komputer',
     time: '13:10',
     status: AttendanceStatus.sakit,
+    lecturerName: 'Rizky Putra, M.T.',
+    className: 'TI-3A',
   ),
   StudentAttendanceRecord(
-    date: '08',
+    date: '2026-11-08',
     courseName: 'Pemrograman Web',
     time: '10:07',
     status: AttendanceStatus.hadir,
+    lecturerName: 'Budi Santoso, S.T., M.T.',
+    className: 'TI-3A',
   ),
   StudentAttendanceRecord(
-    date: '06',
+    date: '2026-11-06',
     courseName: 'Proyek Akhir',
     time: '15:12',
     status: AttendanceStatus.alfa,
+    lecturerName: 'Dewi Canyono, S.T., M.Eng.',
+    className: 'TI-3A',
   ),
 ];
 

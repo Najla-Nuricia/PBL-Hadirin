@@ -67,7 +67,14 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
       builder: (_) => const _AdminLogoutDialog(),
     );
     if (confirmed != true || !mounted) return;
-    adminAuthRepository.logout();
+    try {
+      await adminAuthRepository.logout();
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Gagal keluar: $error');
+      return;
+    }
+    if (!mounted) return;
     context.go(AdminRoutePaths.login);
   }
 
@@ -168,10 +175,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
                               muted: account.email.isEmpty,
                             ),
                             const Divider(),
-                            _AdminInfoRow(
-                              label: 'Role',
-                              value: account.role,
-                            ),
+                            _AdminInfoRow(label: 'Role', value: account.role),
                           ],
                         ),
                       ),
@@ -222,10 +226,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
                                 color: AppColors.brand700,
                               ),
                             ),
-                            title: Text(
-                              'Ubah Email',
-                              style: text.titleSmall,
-                            ),
+                            title: Text('Ubah Email', style: text.titleSmall),
                             trailing: const Icon(
                               PhosphorIconsRegular.caretRight,
                               color: AppColors.inkFaint,
@@ -357,9 +358,7 @@ class _AdminAvatar extends StatelessWidget {
                 : Text(
                     initials,
                     textScaler: TextScaler.noScaling,
-                    style: text.titleLarge?.copyWith(
-                      color: AppColors.brand800,
-                    ),
+                    style: text.titleLarge?.copyWith(color: AppColors.brand800),
                   ),
           ),
         ),

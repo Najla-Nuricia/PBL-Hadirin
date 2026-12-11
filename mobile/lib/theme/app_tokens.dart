@@ -132,8 +132,8 @@ abstract final class AppColors {
   static const ringFail = Color(0xFFFF6B5E);
 }
 
-/// Warna semantik. Empat yang pertama adalah status kehadiran dan selalu
-/// tampil bersama ikon dan teks, tidak pernah warna saja.
+/// Warna semantik. Status kehadiran selalu tampil bersama ikon dan teks,
+/// tidak pernah warna saja.
 enum StatusTone {
   hadir(AppColors.hadir, AppColors.hadirInk, AppColors.hadirTint),
   izin(AppColors.izin, AppColors.izinInk, AppColors.izinTint),
