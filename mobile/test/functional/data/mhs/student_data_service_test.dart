@@ -52,4 +52,43 @@ void main() {
     expect(records.first.className, 'TI-3A');
     expect(records.last.status, AttendanceStatus.belumAbsen);
   });
+
+  test('synthetic Alfa row without a stored attendance id is parsed', () async {
+    studentAuthRepository.currentAccessToken = 'test-token';
+    addTearDown(() => studentAuthRepository.currentAccessToken = null);
+
+    final service = StudentDataService(
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/mahasiswa/presensi/riwayat') {
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {
+                  'kehadiran_id': null,
+                  'sesi_presensi_id': 'sesi-1',
+                  'tanggal': '2026-12-14',
+                  'matkul_nama': 'Basis Data',
+                  'status': 'alfa',
+                  'dosen_nama': 'R. Ardinawati, M.Kom.',
+                  'kelas_nama': 'TI-3A',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/mahasiswa/pengajuan') {
+          return http.Response(jsonEncode({'data': []}), 200);
+        }
+        return http.Response('Not found', 404);
+      }),
+    );
+
+    final records = await service.loadAttendanceHistory();
+
+    expect(records, hasLength(1));
+    expect(records.first.status, AttendanceStatus.alfa);
+    expect(records.first.kehadiranId, isNull);
+    expect(records.first.courseName, 'Basis Data');
+  });
 }

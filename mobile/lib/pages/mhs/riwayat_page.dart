@@ -10,6 +10,13 @@ import 'widgets/chip_scroller.dart';
 import 'widgets/content_width.dart';
 import 'widgets/friendly_error.dart';
 
+const _recapStatuses = [
+  AttendanceStatus.hadir,
+  AttendanceStatus.izin,
+  AttendanceStatus.sakit,
+  AttendanceStatus.alfa,
+];
+
 const _months = [
   'Januari',
   'Februari',
@@ -106,6 +113,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
   @override
   Widget build(BuildContext context) {
     final records = _records
+        .where((record) => record.status != AttendanceStatus.belumAbsen)
         .where(
           (record) =>
               _selectedStatus == null || record.status == _selectedStatus,
@@ -271,7 +279,7 @@ class _StatusFilter extends StatelessWidget {
           selected: selected == null,
           onSelected: (_) => onChanged(null),
         ),
-        for (final status in AttendanceStatus.values)
+        for (final status in _recapStatuses)
           ChoiceChip(
             label: Text(AttendanceVisual.of(status.name).label),
             selected: selected == status,
