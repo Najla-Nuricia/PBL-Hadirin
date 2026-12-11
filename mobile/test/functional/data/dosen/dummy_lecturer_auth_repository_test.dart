@@ -257,6 +257,164 @@ void main() {
     );
   });
 
+  test('changePassword remote menolak email tidak cocok sebelum mengirim request HTTP', () async {
+    var putCalled = false;
+    final client = MockClient((request) async {
+      if (request.url.path == '/auth/dosen/login') {
+        return http.Response(
+          jsonEncode({
+            'access_token': 'jwt-dosen',
+            'nip': '198501012010121001',
+            'staffId': '198501012010121001',
+            'fullName': 'Budi Santoso, S.T., M.T.',
+            'email': 'budi.santoso@polinema.ac.id',
+            'role': 'Dosen',
+          }),
+          200,
+        );
+      }
+      putCalled = true;
+      return http.Response('{}', 200);
+    });
+    repository = DummyLecturerAuthRepository(
+      latency: Duration.zero,
+      useRemoteApi: true,
+      httpClient: client,
+    );
+    await repository.login(
+      email: 'budi.santoso@polinema.ac.id',
+      password: 'dosen123',
+    );
+
+    await expectLater(
+      repository.changePassword(
+        email: 'orang.lain@polinema.ac.id',
+        currentPassword: 'dosen123',
+        newPassword: 'rahasia456',
+      ),
+      throwsA(isA<LecturerRemoteApiException>()),
+    );
+    expect(putCalled, isFalse);
+  });
+
+  test('changePassword remote menormalisasi email dan menangani 401, 404, 422, 500, dan error jaringan', () async {
+    var nextPut = () async => http.Response(
+      jsonEncode({'message': 'Password berhasil diubah.'}),
+      200,
+    );
+    final client = MockClient((request) async {
+      if (request.url.path == '/auth/dosen/login') {
+        return http.Response(
+          jsonEncode({
+            'access_token': 'jwt-dosen',
+            'nip': '198501012010121001',
+            'staffId': '198501012010121001',
+            'fullName': 'Budi Santoso, S.T., M.T.',
+            'email': 'budi.santoso@polinema.ac.id',
+            'role': 'Dosen',
+          }),
+          200,
+        );
+      }
+      return nextPut();
+    });
+    repository = DummyLecturerAuthRepository(
+      latency: Duration.zero,
+      useRemoteApi: true,
+      httpClient: client,
+    );
+    await repository.login(
+      email: 'budi.santoso@polinema.ac.id',
+      password: 'dosen123',
+    );
+
+    // Positif edge case: email dengan spasi & huruf kapital tetap cocok.
+    final updated = await repository.changePassword(
+      email: '  BUDI.SANTOSO@POLINEMA.AC.ID  ',
+      currentPassword: 'dosen123',
+      newPassword: 'rahasia456',
+    );
+    expect(updated.password, 'rahasia456');
+
+    // Negatif 401.
+    nextPut = () async =>
+        http.Response(jsonEncode({'detail': 'Token sudah kedaluwarsa.'}), 401);
+    await expectLater(
+      repository.changePassword(
+        email: 'budi.santoso@polinema.ac.id',
+        currentPassword: 'rahasia456',
+        newPassword: 'rahasia789',
+      ),
+      throwsA(
+        isA<LecturerRemoteApiException>()
+            .having((e) => e.statusCode, 'statusCode', 401)
+            .having((e) => e.message, 'message', 'Token sudah kedaluwarsa.'),
+      ),
+    );
+
+    // Negatif 404 (endpoint belum terdeploy).
+    nextPut = () async =>
+        http.Response(jsonEncode({'detail': 'Not Found'}), 404);
+    await expectLater(
+      repository.changePassword(
+        email: 'budi.santoso@polinema.ac.id',
+        currentPassword: 'rahasia456',
+        newPassword: 'rahasia789',
+      ),
+      throwsA(
+        isA<LecturerRemoteApiException>().having(
+          (e) => e.statusCode,
+          'statusCode',
+          404,
+        ),
+      ),
+    );
+
+    // Negatif 422 dengan detail berupa list Pydantic.
+    nextPut = () async => http.Response(
+      jsonEncode({
+        'detail': [
+          {
+            'loc': ['body', 'new_password'],
+            'msg': 'too short',
+          },
+        ],
+      }),
+      422,
+    );
+    await expectLater(
+      repository.changePassword(
+        email: 'budi.santoso@polinema.ac.id',
+        currentPassword: 'rahasia456',
+        newPassword: '123',
+      ),
+      throwsA(
+        isA<LecturerRemoteApiException>().having(
+          (e) => e.statusCode,
+          'statusCode',
+          422,
+        ),
+      ),
+    );
+
+    // Negatif error jaringan.
+    nextPut = () async => throw Exception('Connection refused');
+    await expectLater(
+      repository.changePassword(
+        email: 'budi.santoso@polinema.ac.id',
+        currentPassword: 'rahasia456',
+        newPassword: 'rahasia789',
+      ),
+      throwsA(
+        isA<LecturerRemoteApiException>().having(
+          (e) => e.message,
+          'message',
+          contains('Tidak dapat terhubung ke server'),
+        ),
+      ),
+    );
+  });
+
   test('login dengan kredensial ditolak tidak jatuh ke akun demo', () async {
     repository = DummyLecturerAuthRepository(
       latency: Duration.zero,

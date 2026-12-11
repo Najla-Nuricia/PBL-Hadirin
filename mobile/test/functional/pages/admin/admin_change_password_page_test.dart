@@ -58,4 +58,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Kata sandi berhasil diubah.'), findsOneWidget);
   });
+
+  testWidgets('rejects short, identical, and mismatched passwords', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => adminAuthRepository.login(
+        username: AdminAuthRepository.demoUsername,
+        password: AdminAuthRepository.demoPassword,
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const AdminChangePasswordPage()),
+    );
+    await tester.pumpAndSettle();
+
+    // Password baru < 8 karakter dan konfirmasi tidak sama.
+    await tester.enterText(
+      find.byKey(const ValueKey('admin-current-password-field')),
+      AdminAuthRepository.demoPassword,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('admin-new-password-field')),
+      '1234567',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('admin-confirm-password-field')),
+      'berbeda123',
+    );
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kata sandi minimal 8 karakter.'), findsOneWidget);
+    expect(find.text('Konfirmasi kata sandi tidak sama.'), findsOneWidget);
+
+    // Password baru sama dengan password saat ini (minimal 8 karakter).
+    await tester.enterText(
+      find.byKey(const ValueKey('admin-current-password-field')),
+      'sandiLama123',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('admin-new-password-field')),
+      'sandiLama123',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('admin-confirm-password-field')),
+      'sandiLama123',
+    );
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kata sandi baru harus berbeda.'), findsOneWidget);
+  });
 }

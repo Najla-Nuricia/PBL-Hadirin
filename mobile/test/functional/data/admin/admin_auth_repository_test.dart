@@ -291,6 +291,117 @@ void main() {
     );
   });
 
+  test('changePassword remote menolak 400 kosong, 401, 422 list detail, 500, dan error jaringan tanpa fallback lokal', () async {
+    var nextResponse = () async => http.Response('', 400);
+    final repository = AdminAuthRepository(
+      allowDemoFallback: true,
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/auth/admin/login') {
+          return jsonResponse({
+            'username': 'adminhadirin',
+            'role': 'Admin',
+            'access_token': 'jwt-admin',
+          });
+        }
+        return nextResponse();
+      }),
+    );
+    await repository.login(username: 'adminhadirin', password: 'admin123');
+
+    // 400 body kosong tidak boleh jatuh ke fallback lokal.
+    await expectLater(
+      repository.changePassword(
+        currentPassword: 'admin123',
+        newPassword: 'rahasia456',
+      ),
+      throwsA(
+        isA<AdminRemoteApiException>().having(
+          (e) => e.statusCode,
+          'statusCode',
+          400,
+        ),
+      ),
+    );
+
+    // 401 token kedaluwarsa.
+    nextResponse = () async =>
+        jsonResponse({'detail': 'Sesi login telah berakhir.'}, 401);
+    await expectLater(
+      repository.changePassword(
+        currentPassword: 'admin123',
+        newPassword: 'rahasia456',
+      ),
+      throwsA(
+        isA<AdminRemoteApiException>()
+            .having((e) => e.statusCode, 'statusCode', 401)
+            .having((e) => e.message, 'message', 'Sesi login telah berakhir.'),
+      ),
+    );
+
+    // 422 dengan detail berupa list dari FastAPI Pydantic tidak crash.
+    nextResponse = () async => http.Response(
+      jsonEncode({
+        'detail': [
+          {
+            'loc': ['body', 'new_password'],
+            'msg': 'String should have at least 6 characters',
+          },
+        ],
+      }),
+      422,
+    );
+    await expectLater(
+      repository.changePassword(
+        currentPassword: 'admin123',
+        newPassword: 'short',
+      ),
+      throwsA(
+        isA<AdminRemoteApiException>().having(
+          (e) => e.statusCode,
+          'statusCode',
+          422,
+        ),
+      ),
+    );
+
+    // 500 error server.
+    nextResponse = () async => jsonResponse({'detail': 'Internal error'}, 500);
+    await expectLater(
+      repository.changePassword(
+        currentPassword: 'admin123',
+        newPassword: 'rahasia456',
+      ),
+      throwsA(
+        isA<AdminRemoteApiException>().having(
+          (e) => e.statusCode,
+          'statusCode',
+          500,
+        ),
+      ),
+    );
+
+    // Error jaringan.
+    nextResponse = () async => throw Exception('SocketException');
+    await expectLater(
+      repository.changePassword(
+        currentPassword: 'admin123',
+        newPassword: 'rahasia456',
+      ),
+      throwsA(isA<AdminRemoteApiException>()),
+    );
+  });
+
+  test('changePassword demo tanpa sesi aktif mengembalikan false', () async {
+    final repository = AdminAuthRepository(useRemoteApi: false);
+    expect(
+      await repository.changePassword(
+        currentPassword: '123',
+        newPassword: 'rahasia456',
+      ),
+      isFalse,
+    );
+  });
+
   test('fallback demo tetap tersedia untuk QA offline', () async {
     final repository = AdminAuthRepository(
       allowDemoFallback: true,

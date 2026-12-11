@@ -317,7 +317,7 @@ class ScheduleReminderService {
   Future<Map<String, bool>> loadEnabledStates() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_prefKey);
-    if (raw == null || raw.isEmpty) return const <String, bool>{};
+    if (raw == null || raw.isEmpty) return <String, bool>{};
     try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       return {
@@ -326,12 +326,12 @@ class ScheduleReminderService {
       };
     } catch (e) {
       debugPrint('REMINDER_PREFS_READ: $e');
-      return const <String, bool>{};
+      return <String, bool>{};
     }
   }
 
   Future<void> saveEnabledState(int id, bool enabled) async {
-    final states = await loadEnabledStates();
+    final states = Map<String, bool>.of(await loadEnabledStates());
     states[id.toString()] = enabled;
     await _writeJson(_prefKey, states);
   }
@@ -339,7 +339,7 @@ class ScheduleReminderService {
   Future<Set<int>> _loadScheduledIds() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_scheduledIdsKey);
-    if (raw == null || raw.isEmpty) return const <int>{};
+    if (raw == null || raw.isEmpty) return <int>{};
     try {
       return (jsonDecode(raw) as List<dynamic>)
           .whereType<num>()
@@ -347,7 +347,7 @@ class ScheduleReminderService {
           .toSet();
     } catch (e) {
       debugPrint('REMINDER_SCHEDULED_READ: $e');
-      return const <int>{};
+      return <int>{};
     }
   }
 

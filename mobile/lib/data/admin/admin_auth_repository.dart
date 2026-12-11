@@ -375,17 +375,14 @@ class AdminAuthRepository extends ChangeNotifier {
             )
             .timeout(_requestTimeout);
 
-        if (!_isFlutterMockHttpResponse(response)) {
-          if (response.statusCode == 200) {
-            _currentPassword = newPassword;
-            notifyListeners();
-            return true;
-          }
-          throw AdminRemoteApiException(
-            _extractDetail(response, 'Gagal memperbarui kata sandi admin.'),
-            statusCode: response.statusCode,
-          );
+        if (response.statusCode == 200) {
+          notifyListeners();
+          return true;
         }
+        throw AdminRemoteApiException(
+          _extractDetail(response, 'Gagal memperbarui kata sandi admin.'),
+          statusCode: response.statusCode,
+        );
       } on AdminRemoteApiException {
         rethrow;
       } catch (_) {
