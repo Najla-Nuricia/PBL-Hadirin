@@ -99,6 +99,7 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
     String? remoteToken;
     String? remoteRefreshToken;
     DateTime? remoteExpiresAt;
+    var credentialsRejected = false;
 
     if (useRemoteApi) {
       try {
@@ -136,12 +137,14 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
             remoteRefreshToken = data['refresh_token'] as String?;
             remoteExpiresAt = jwtExpiresAt(token);
           }
-          // Kredensial ditolak backend: coba akun demo agar QA offline tetap jalan.
+          // Kredensial ditolak backend. Jangan jatuh ke akun demo: pengguna
+          // akan melihat profil dosen lain padahal login-nya gagal.
           else if (response.statusCode == 401 ||
               response.statusCode == 403 ||
               response.statusCode == 422) {
             currentAccessToken = null;
             _currentAccount = null;
+            credentialsRejected = true;
           } else {
             throw LecturerRemoteApiException(
               _extractDetail(
@@ -159,6 +162,11 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
         currentAccessToken = null;
         _currentAccount = null;
       }
+    }
+
+    if (credentialsRejected) {
+      notifyListeners();
+      return null;
     }
 
     if (remoteAccount != null) {
@@ -210,8 +218,65 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
     required String currentPassword,
     required String newPassword,
   }) async {
-    await Future<void>.delayed(latency);
     final key = _key(email);
+
+    // Sesi remote: password wajib diubah di Supabase Auth lewat backend. Tanpa
+    // ini, UI melaporkan sukses padahal password lama tetap berlaku.
+    if (useRemoteApi && currentAccessToken != null) {
+      final uri = Uri.parse('${ApiConfig.baseUrl}/auth/dosen/change-password');
+      late http.Response response;
+      try {
+        response = await _client
+            .put(
+              uri,
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $currentAccessToken',
+              },
+              body: jsonEncode({
+                'current_password': currentPassword,
+                'new_password': newPassword,
+                'confirm_password': newPassword,
+              }),
+            )
+            .timeout(_requestTimeout);
+      } catch (_) {
+        throw const LecturerRemoteApiException(
+          'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.',
+        );
+      }
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final account = _currentAccount;
+        if (account == null || _key(account.email) != key) {
+          throw const LecturerRemoteApiException(
+            'Sesi dosen tidak ditemukan. Silakan login ulang.',
+          );
+        }
+        final updated = account.copyWith(password: newPassword);
+        await LecturerSessionStorage.save(
+          updated,
+          currentAccessToken,
+          refreshToken: currentRefreshToken,
+          expiresAt: currentTokenExpiresAt,
+        );
+        _accounts[key] = updated;
+        _currentAccount = updated;
+        notifyListeners();
+        return updated;
+      }
+
+      final detail = _extractDetail(
+        response,
+        'Gagal mengubah kata sandi (${response.statusCode}).',
+      );
+      if (detail.toLowerCase().contains('saat ini')) {
+        throw const WrongPasswordException();
+      }
+      throw LecturerRemoteApiException(detail, statusCode: response.statusCode);
+    }
+
+    await Future<void>.delayed(latency);
     final account = _accounts[key];
     if (account == null || account.password != currentPassword) {
       throw const WrongPasswordException();

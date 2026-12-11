@@ -25,10 +25,7 @@ void main() {
     await pump(tester, const OnboardingRolePage());
     expect(find.bySemanticsLabel('Mahasiswa'), findsOneWidget);
     expect(find.bySemanticsLabel('Dosen'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('Login Sebagai Sekretaris Jurusan'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('Admin'), findsOneWidget);
     handle.dispose();
   });
 

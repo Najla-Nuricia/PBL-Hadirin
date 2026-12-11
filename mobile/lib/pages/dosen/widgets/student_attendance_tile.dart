@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../models/dosen/student_attendance.dart';
 import '../../../theme/style/lecturer_style.dart';
@@ -24,6 +25,7 @@ class StudentAttendanceTile extends StatelessWidget {
     final subtitle = student.checkInTime == null
         ? student.nim
         : '${student.nim} · $time';
+    final hasDocument = student.document != null;
 
     return Semantics(
       button: true,
@@ -32,7 +34,8 @@ class StudentAttendanceTile extends StatelessWidget {
       label:
           '${student.name}, NIM ${student.nim}, '
           'status ${student.status.label}, '
-          '${student.checkInTime == null ? "belum absen" : "jam $time"}. '
+          '${student.checkInTime == null ? "belum absen" : "jam $time"}'
+          '${hasDocument ? ", ada surat pendukung" : ""}. '
           'Ketuk untuk melihat detail.',
       child: InkWell(
         onTap: onTap,
@@ -69,6 +72,22 @@ class StudentAttendanceTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.md),
+                if (hasDocument) ...[
+                  const Icon(
+                    PhosphorIconsRegular.paperclip,
+                    size: 16,
+                    color: AppColors.brand700,
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Text(
+                    'Surat',
+                    style: text.bodySmall?.copyWith(
+                      color: AppColors.brand700,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
                 StatusBadge(status: student.status),
               ],
             ),

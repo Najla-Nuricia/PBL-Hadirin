@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mobile/data/auth/secure_auth_session_store.dart';
 import 'package:mobile/data/dosen/dummy_lecturer_auth_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -109,5 +113,121 @@ void main() {
       ),
       throwsA(isA<WrongPasswordException>()),
     );
+  });
+
+  test('changePassword mengirim PUT ke backend saat sesi remote', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/auth/dosen/login') {
+        return http.Response(
+          jsonEncode({
+            'access_token': 'jwt-dosen',
+            'nip': '198501012010121001',
+            'staffId': '198501012010121001',
+            'fullName': 'Budi Santoso, S.T., M.T.',
+            'email': 'budi.santoso@polinema.ac.id',
+            'role': 'Dosen',
+          }),
+          200,
+        );
+      }
+      if (request.method == 'PUT' &&
+          request.url.path == '/auth/dosen/change-password') {
+        return http.Response(
+          jsonEncode({'message': 'Password berhasil diubah.'}),
+          200,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    repository = DummyLecturerAuthRepository(
+      latency: Duration.zero,
+      useRemoteApi: true,
+      httpClient: client,
+    );
+    await repository.login(
+      email: 'budi.santoso@polinema.ac.id',
+      password: 'dosen123',
+    );
+
+    await repository.changePassword(
+      email: 'budi.santoso@polinema.ac.id',
+      currentPassword: 'dosen123',
+      newPassword: 'rahasia456',
+    );
+
+    final put = requests.last;
+    expect(put.method, 'PUT');
+    expect(put.url.path, '/auth/dosen/change-password');
+    expect(put.headers['Authorization'], 'Bearer jwt-dosen');
+    final body = jsonDecode(put.body) as Map<String, dynamic>;
+    expect(body['current_password'], 'dosen123');
+    expect(body['new_password'], 'rahasia456');
+  });
+
+  test(
+    'changePassword remote melempar WrongPasswordException dari backend',
+    () async {
+      final client = MockClient((request) async {
+        if (request.url.path == '/auth/dosen/login') {
+          return http.Response(
+            jsonEncode({
+              'access_token': 'jwt-dosen',
+              'nip': '198501012010121001',
+              'staffId': '198501012010121001',
+              'fullName': 'Budi Santoso, S.T., M.T.',
+              'email': 'budi.santoso@polinema.ac.id',
+              'role': 'Dosen',
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({'detail': 'Password saat ini tidak sesuai.'}),
+          400,
+        );
+      });
+      repository = DummyLecturerAuthRepository(
+        latency: Duration.zero,
+        useRemoteApi: true,
+        httpClient: client,
+      );
+      await repository.login(
+        email: 'budi.santoso@polinema.ac.id',
+        password: 'dosen123',
+      );
+
+      expect(
+        () => repository.changePassword(
+          email: 'budi.santoso@polinema.ac.id',
+          currentPassword: 'salah',
+          newPassword: 'rahasia456',
+        ),
+        throwsA(isA<WrongPasswordException>()),
+      );
+    },
+  );
+
+  test('login dengan kredensial ditolak tidak jatuh ke akun demo', () async {
+    repository = DummyLecturerAuthRepository(
+      latency: Duration.zero,
+      useRemoteApi: true,
+      httpClient: MockClient(
+        (_) async => http.Response(
+          jsonEncode({'detail': 'Email atau password salah.'}),
+          401,
+        ),
+      ),
+    );
+
+    final account = await repository.login(
+      email: DummyLecturerAuthRepository.demoAccount.email,
+      password: DummyLecturerAuthRepository.demoAccount.password,
+    );
+
+    expect(account, isNull);
+    expect(repository.currentAccount, isNull);
+    expect(repository.currentAccessToken, isNull);
   });
 }

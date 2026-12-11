@@ -79,6 +79,12 @@ class _LecturerChangePasswordPageState
         ..showSnackBar(
           const SnackBar(content: Text('Kata sandi saat ini salah.')),
         );
+    } on LecturerRemoteApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _messengerKey.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error.message)));
     }
   }
 

@@ -18,6 +18,15 @@ void main() {
     expect(find.text('Izin'), findsWidgets);
   });
 
+  testWidgets('sakit record displays its supporting letter', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const RiwayatPage()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Surat: surat_sakit_12_nov_2026.pdf'), findsOneWidget);
+  });
+
   testWidgets('status filter omits Belum Absen', (tester) async {
     await tester.pumpWidget(
       MaterialApp(theme: AppTheme.light, home: const RiwayatPage()),

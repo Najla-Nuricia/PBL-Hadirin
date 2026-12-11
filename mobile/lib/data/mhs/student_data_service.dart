@@ -169,6 +169,7 @@ class StudentDataService {
         return list.map((item) {
           final m = item as Map<String, dynamic>;
           return StudentSchedule(
+            scheduleId: m['id'] as String?,
             courseName:
                 (m['courseName'] as String?) ??
                 (m['matkul_nama'] as String?) ??
@@ -209,10 +210,10 @@ class StudentDataService {
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         return StudentAttendanceSummary(
-          hadir: (data['hadir'] as int?) ?? 0,
-          izin: (data['izin'] as int?) ?? 0,
-          sakit: (data['sakit'] as int?) ?? 0,
-          alfa: (data['alfa'] as int?) ?? 0,
+          hadir: (data['hadir'] as num?)?.toInt() ?? 0,
+          izin: (data['izin'] as num?)?.toInt() ?? 0,
+          sakit: (data['sakit'] as num?)?.toInt() ?? 0,
+          alfa: (data['alfa'] as num?)?.toInt() ?? 0,
         );
       }
       throw Exception(_extractError(res, 'Gagal memuat rekap presensi'));
@@ -486,6 +487,7 @@ class StudentDataService {
     required String alasan,
     required String matakuliah,
     required String tanggal,
+    String? jadwalId,
     String dokumenPath = '',
     Uint8List? fileBytes,
     String? fileName,
@@ -506,6 +508,7 @@ class StudentDataService {
       req.fields['alasan'] = alasan;
       req.fields['matakuliah'] = matakuliah;
       req.fields['tanggal'] = tanggal;
+      if (jadwalId != null) req.fields['jadwal_id'] = jadwalId;
       req.files.add(
         http.MultipartFile.fromBytes(
           'file',
@@ -516,7 +519,9 @@ class StudentDataService {
         ),
       );
 
-      final streamed = await req.send().timeout(const Duration(seconds: 20));
+      final streamed = await _client
+          .send(req)
+          .timeout(const Duration(seconds: 20));
       final res = await http.Response.fromStream(streamed);
       if (res.statusCode == 201) {
         return jsonDecode(res.body) as Map<String, dynamic>;
@@ -534,6 +539,7 @@ class StudentDataService {
             'alasan': alasan,
             'matakuliah': matakuliah,
             'tanggal': tanggal,
+            'jadwal_id': ?jadwalId,
             if (dokumenPath.isNotEmpty) 'dokumen_path': dokumenPath,
           }),
         )
