@@ -431,7 +431,7 @@ class AdminMasterDataService {
     String? tahunAjaranId,
     KelasStatus? status,
   }) async {
-    final query = _searchQuery(search);
+    final query = {..._searchQuery(search)};
     if (programStudiKode != null && programStudiKode.trim().isNotEmpty) {
       query['program_studi_kode'] = programStudiKode.trim();
     }

@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../data/admin/admin_auth_repository.dart';
 import '../../data/admin/admin_master_data_service.dart';
 import '../../data/admin/mahasiswa.dart';
+import '../../data/admin/kelas.dart';
+import '../../data/admin/tahun_ajaran.dart';
 import '../../routing/admin_route_paths.dart';
 import '../../widgets/widgets.dart';
 import 'widgets/admin_scaffold.dart';
@@ -11,15 +13,18 @@ import 'widgets/labeled_fields.dart';
 
 /// Form edit data mahasiswa. NIM bersifat tetap; kelas bisa diganti.
 class EditMahasiswaPage extends StatefulWidget {
-  const EditMahasiswaPage({required this.initialItem, super.key});
+  const EditMahasiswaPage({required this.initialItem, this.service, super.key});
 
   final AdminMahasiswa initialItem;
+  final AdminMasterDataService? service;
 
   @override
   State<EditMahasiswaPage> createState() => _EditMahasiswaPageState();
 }
 
 class _EditMahasiswaPageState extends State<EditMahasiswaPage> {
+  AdminMasterDataService get _service =>
+      widget.service ?? adminMasterDataService;
   final _formKey = GlobalKey<FormState>();
   final _nimController = TextEditingController();
   final _namaController = TextEditingController();
@@ -57,18 +62,26 @@ class _EditMahasiswaPageState extends State<EditMahasiswaPage> {
 
   Future<void> _loadKelas() async {
     try {
-      final rows = await adminMasterDataService.listKelasMaster();
+      final years = await _service.listTahunAjaran();
+      final activeYears = years.where(
+        (year) => year.status == TahunAjaranStatus.aktif,
+      );
+      final rows = activeYears.isEmpty
+          ? <Kelas>[]
+          : await _service.listKelasMaster(tahunAjaranId: activeYears.first.id);
       if (!mounted) return;
       final options = rows
-          .map((row) => (id: row.id, label: row.nama))
+          .map(
+            (row) =>
+                (id: row.id, label: '${row.nama} (${row.tahunAjaranLabel})'),
+          )
           .where((option) => option.id.isNotEmpty)
           .toList();
       final currentId = _selectedKelasId;
       if (currentId != null &&
           currentId.isNotEmpty &&
           !options.any((option) => option.id == currentId)) {
-        // Kelas lama mungkin non-aktif; tetap tampilkan agar tidak hilang.
-        options.add((id: currentId, label: widget.initialItem.kelasLabel));
+        _selectedKelasId = null;
       }
       setState(() {
         _kelasOptions = options;
@@ -95,7 +108,7 @@ class _EditMahasiswaPageState extends State<EditMahasiswaPage> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isSaving = true);
     try {
-      await adminMasterDataService.updateMahasiswa(
+      await _service.updateMahasiswa(
         nim: widget.initialItem.nim,
         nama: _namaController.text,
         email: _emailController.text,
@@ -128,10 +141,7 @@ class _EditMahasiswaPageState extends State<EditMahasiswaPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
       );
   }
 
@@ -158,9 +168,8 @@ class _EditMahasiswaPageState extends State<EditMahasiswaPage> {
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Text(
             _kelasError ?? 'Daftar kelas belum tersedia.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.error,
-                ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: Theme.of(context).colorScheme.error),
           ),
         ),
       );
@@ -169,9 +178,7 @@ class _EditMahasiswaPageState extends State<EditMahasiswaPage> {
       label: 'Kelas',
       value: _selectedKelasId,
       items: _kelasOptions.map((option) => option.id).toList(),
-      itemLabels: {
-        for (final option in _kelasOptions) option.id: option.label,
-      },
+      itemLabels: {for (final option in _kelasOptions) option.id: option.label},
       onChanged: (value) => setState(() => _selectedKelasId = value),
     );
   }
@@ -212,6 +219,10 @@ class _EditMahasiswaPageState extends State<EditMahasiswaPage> {
             ),
             const SizedBox(height: AppSpacing.lg),
             _buildKelasField(),
+            if (!_isKelasLoading && _selectedKelasId == null)
+              Text(
+                'Kelas saat ini: ${widget.initialItem.kelasLabel}. Pilih kelas baru jika ingin memindahkan mahasiswa.',
+              ),
             const SizedBox(height: AppSpacing.lg),
             LabeledTextField(
               label: 'Email',
@@ -221,7 +232,9 @@ class _EditMahasiswaPageState extends State<EditMahasiswaPage> {
               validator: (value) {
                 final email = (value ?? '').trim();
                 if (email.isEmpty) return null;
-                return _emailPattern.hasMatch(email) ? null : 'Email tidak valid';
+                return _emailPattern.hasMatch(email)
+                    ? null
+                    : 'Email tidak valid';
               },
             ),
             const SizedBox(height: AppSpacing.lg),
