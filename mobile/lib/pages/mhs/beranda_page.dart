@@ -755,9 +755,15 @@ class _ScheduleSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final dayDates = _currentWeekDayNumbers();
+    final now = DateTime.now();
+    final selectedDate = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: now.weekday - selectedDay));
     final sourceSchedules = schedules ?? dummySchedules;
     final filteredSchedules = sourceSchedules
-        .where((s) => s.dayOfWeek == selectedDay)
+        .where((s) => s.occursOn(selectedDate))
         .toList();
 
     return Container(

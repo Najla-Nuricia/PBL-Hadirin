@@ -170,7 +170,7 @@ class ScheduleReminderService {
 
     for (var offset = 0; offset <= 7; offset++) {
       final day = DateTime(current.year, current.month, current.day + offset);
-      if (day.weekday != schedule.dayOfWeek) continue;
+      if (!schedule.occursOn(day)) continue;
       final classStart = DateTime(
         day.year,
         day.month,

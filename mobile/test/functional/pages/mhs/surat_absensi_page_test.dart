@@ -1,6 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mobile/data/mhs/dummy_student_auth_repository.dart';
+import 'package:mobile/data/mhs/student_data_service.dart';
 import 'package:mobile/data/mhs/student_schedule.dart';
 import 'package:mobile/pages/mhs/absensi_page.dart';
 import 'package:mobile/pages/mhs/surat_page.dart';
@@ -124,6 +129,62 @@ void main() {
     await _selectDate(tester, tuesday);
     expect(find.text('Tidak ada mata kuliah pada tanggal ini'), findsOneWidget);
     expect(find.text('Basis Data'), findsNothing);
+  });
+
+  testWidgets('surat dan kompensasi mengikuti periode tanggal yang dipilih', (
+    tester,
+  ) async {
+    studentAuthRepository.currentAccessToken = 'test-token';
+    addTearDown(() => studentAuthRepository.currentAccessToken = null);
+    final now = DateTime.now();
+    final first = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).add(Duration(days: (DateTime.wednesday - now.weekday + 7) % 7));
+    final nextWeek = first.add(const Duration(days: 7));
+    final date = first.toIso8601String().substring(0, 10);
+    final service = StudentDataService(
+      httpClient: MockClient(
+        (request) async => http.Response(
+          jsonEncode({
+            'data': [
+              {
+                'id': 'j1',
+                'courseName': 'Matkul Berlaku',
+                'day_of_week': DateTime.wednesday,
+                'tanggal_mulai': date,
+                'tanggal_selesai': date,
+              },
+            ],
+          }),
+          200,
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: SuratPage(service: service),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _selectDate(tester, first);
+    expect(
+      tester
+          .widget<DropdownButtonFormField<StudentSchedule>>(
+            find.byType(DropdownButtonFormField<StudentSchedule>),
+          )
+          .onChanged,
+      isNotNull,
+    );
+    await _selectDate(tester, nextWeek);
+    expect(find.text('Tidak ada mata kuliah pada tanggal ini'), findsOneWidget);
+    await tester.ensureVisible(find.text('Upload Surat Kompensasi'));
+    await tester.tap(find.text('Upload Surat Kompensasi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sakit'), findsNothing);
+    expect(find.text('Tidak ada mata kuliah pada tanggal ini'), findsOneWidget);
   });
 
   testWidgets(

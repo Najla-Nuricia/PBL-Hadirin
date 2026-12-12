@@ -167,33 +167,51 @@ class StudentDataService {
         final list = decoded is Map<String, dynamic>
             ? (decoded['data'] as List<dynamic>? ?? const [])
             : (decoded as List<dynamic>);
-        return list.map((item) {
-          final m = item as Map<String, dynamic>;
-          return StudentSchedule(
-            scheduleId: m['id'] as String?,
-            courseName:
-                (m['courseName'] as String?) ??
-                (m['matkul_nama'] as String?) ??
-                (m['course_name'] as String?) ??
-                '',
-            startTime:
-                (m['jam_mulai'] as String?) ??
-                (m['start_time'] as String?) ??
-                '',
-            endTime:
-                (m['jam_selesai'] as String?) ??
-                (m['end_time'] as String?) ??
-                '',
-            room:
-                (m['ruangan_nama'] as String?) ?? (m['room'] as String?) ?? '-',
-            lecturerName:
-                (m['dosen_nama'] as String?) ??
-                (m['lecturer_name'] as String?) ??
-                '-',
-            dayOfWeek: (m['day_of_week'] as int?) ?? 1,
-            hasAlarm: (m['has_alarm'] as bool?) ?? false,
-          );
-        }).toList();
+        return list
+            .map((item) {
+              final m = item as Map<String, dynamic>;
+              final periodStart = DateTime.tryParse(
+                m['tanggal_mulai'] as String? ?? '',
+              );
+              final periodEnd = DateTime.tryParse(
+                m['tanggal_selesai'] as String? ?? '',
+              );
+              if (periodStart == null ||
+                  periodEnd == null ||
+                  periodEnd.isBefore(periodStart)) {
+                return null;
+              }
+              return StudentSchedule(
+                scheduleId: m['id'] as String?,
+                courseName:
+                    (m['courseName'] as String?) ??
+                    (m['matkul_nama'] as String?) ??
+                    (m['course_name'] as String?) ??
+                    '',
+                startTime:
+                    (m['jam_mulai'] as String?) ??
+                    (m['start_time'] as String?) ??
+                    '',
+                endTime:
+                    (m['jam_selesai'] as String?) ??
+                    (m['end_time'] as String?) ??
+                    '',
+                room:
+                    (m['ruangan_nama'] as String?) ??
+                    (m['room'] as String?) ??
+                    '-',
+                lecturerName:
+                    (m['dosen_nama'] as String?) ??
+                    (m['lecturer_name'] as String?) ??
+                    '-',
+                dayOfWeek: (m['day_of_week'] as int?) ?? 1,
+                periodStart: periodStart,
+                periodEnd: periodEnd,
+                hasAlarm: (m['has_alarm'] as bool?) ?? false,
+              );
+            })
+            .whereType<StudentSchedule>()
+            .toList();
       }
       throw Exception(_extractError(res, 'Gagal memuat jadwal kuliah'));
     }
