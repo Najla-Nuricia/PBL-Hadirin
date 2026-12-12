@@ -11,18 +11,22 @@ import 'widgets/content_width.dart';
 import 'widgets/friendly_error.dart';
 
 class SuratPage extends StatelessWidget {
-  const SuratPage({super.key});
+  const SuratPage({super.key, this.service});
+
+  final StudentDataService? service;
 
   @override
   Widget build(BuildContext context) {
     // Messenger sendiri supaya SnackBar muncul di atas tombol "Kirim Surat".
     // Lewat Scaffold navigasi di luar halaman ini, SnackBar menutupi tombol.
-    return const ScaffoldMessenger(child: _SuratForm());
+    return ScaffoldMessenger(child: _SuratForm(service: service));
   }
 }
 
 class _SuratForm extends StatefulWidget {
-  const _SuratForm();
+  const _SuratForm({this.service});
+
+  final StudentDataService? service;
 
   @override
   State<_SuratForm> createState() => _SuratPageState();
@@ -53,13 +57,14 @@ class _SuratPageState extends State<_SuratForm> {
     final selectedDate = _selectedDate;
     if (selectedDate == null) return const [];
     return _schedules
-        .where((schedule) => schedule.dayOfWeek == selectedDate.weekday)
+        .where((schedule) => schedule.occursOn(selectedDate))
         .toList(growable: false);
   }
 
   Future<void> _loadSchedules() async {
     try {
-      final schedules = await studentDataService.loadSchedules();
+      final schedules = await (widget.service ?? studentDataService)
+          .loadSchedules();
       if (!mounted) return;
       setState(() => _schedules = schedules);
     } catch (_) {
@@ -114,7 +119,7 @@ class _SuratPageState extends State<_SuratForm> {
           ? _notesController.text.trim()
           : 'Pengajuan surat $jenis';
 
-      await studentDataService.submitPengajuan(
+      await (widget.service ?? studentDataService).submitPengajuan(
         jenis: jenis,
         alasan: alasan,
         matakuliah: selectedSchedule.courseName,

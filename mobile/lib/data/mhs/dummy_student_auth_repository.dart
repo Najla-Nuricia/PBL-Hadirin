@@ -385,24 +385,44 @@ class DummyStudentAuthRepository extends ChangeNotifier {
             )
             .timeout(_requestTimeout);
 
-        if (!_isFlutterMockHttpResponse(response)) {
-          if (response.statusCode == 200) {
-            updateCurrentAccount(password: newPassword);
-            final current = _currentAccount;
-            if (current?.nim == nim) await _persistSession(current!);
-            return true;
-          }
-          if (response.statusCode == 400 || response.statusCode == 401) {
+        if (response.statusCode == 200) {
+          updateCurrentAccount(password: newPassword);
+          final current = _currentAccount;
+          if (current?.nim == nim) await _persistSession(current!);
+          return true;
+        }
+        if (response.statusCode == 400) {
+          final detail = _extractDetail(
+            response,
+            'Gagal memperbarui kata sandi.',
+          );
+          final normalized = detail.toLowerCase();
+          if (normalized.contains('tidak sesuai') ||
+              normalized.contains('salah')) {
             return false;
           }
+          throw RemoteApiException(detail, statusCode: response.statusCode);
+        }
+        if (response.statusCode == 401) {
           throw RemoteApiException(
-            _extractDetail(response, 'Gagal memperbarui kata sandi.'),
+            _extractDetail(
+              response,
+              'Sesi login berakhir. Silakan masuk ulang.',
+            ),
             statusCode: response.statusCode,
           );
         }
+        throw RemoteApiException(
+          _extractDetail(response, 'Gagal memperbarui kata sandi.'),
+          statusCode: response.statusCode,
+        );
       } on RemoteApiException {
         rethrow;
-      } catch (_) {}
+      } catch (_) {
+        throw const RemoteApiException(
+          'Gagal menghubungi server untuk mengubah kata sandi.',
+        );
+      }
     }
 
     await Future<void>.delayed(latency);

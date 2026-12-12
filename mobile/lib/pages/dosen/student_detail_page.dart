@@ -6,6 +6,7 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api_config.dart';
+import '../../data/dosen/dosen_data_service.dart';
 import '../../data/dosen/lecturer_providers.dart';
 import '../../models/dosen/student_attendance.dart';
 import '../../theme/style/lecturer_style.dart';
@@ -19,16 +20,22 @@ import 'widgets/presence_info_card.dart';
 import 'widgets/section_card.dart';
 import 'widgets/supporting_document_card.dart';
 
-class StudentDetailPage extends ConsumerWidget {
+class StudentDetailPage extends ConsumerStatefulWidget {
   const StudentDetailPage({super.key, required this.studentId});
 
   final String studentId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final student = ref.watch(studentByIdProvider(studentId));
+  ConsumerState<StudentDetailPage> createState() => _StudentDetailPageState();
+}
+
+class _StudentDetailPageState extends ConsumerState<StudentDetailPage> {
+  bool _isSubmitting = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final student = ref.watch(studentByIdProvider(widget.studentId));
     final sessionAsync = ref.watch(attendanceSessionProvider);
-    final decision = ref.watch(leaveDecisionProvider)[studentId];
 
     final Widget body;
     if (student != null) {
@@ -59,34 +66,66 @@ class StudentDetailPage extends ConsumerWidget {
       );
     }
 
+    final showDecisionBar =
+        student != null &&
+        (student.status.needsReview || student.pengajuanStatus != null);
+
     return Scaffold(
       appBar: LecturerAppBar(
         title: 'Detail Mahasiswa',
         onBack: context.canPop() ? () => context.pop() : null,
       ),
       body: SafeArea(top: false, child: body),
-      bottomNavigationBar: (student != null && student.status.needsReview)
+      bottomNavigationBar: showDecisionBar
           ? DecisionActionBar(
-              decision: decision,
-              onAccept: () => _decide(context, ref, LeaveDecision.accepted),
-              onReject: () => _decide(context, ref, LeaveDecision.rejected),
+              pengajuanStatus: student.pengajuanStatus,
+              canDecide: student.pengajuanId != null,
+              isSubmitting: _isSubmitting,
+              onAccept: () => _decide(student, accepted: true),
+              onReject: () => _decide(student, accepted: false),
             )
           : null,
     );
   }
 
-  void _decide(BuildContext context, WidgetRef ref, LeaveDecision d) {
-    ref.read(leaveDecisionProvider.notifier).decide(studentId, d);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(
-          d == LeaveDecision.accepted
-              ? 'Pengajuan diterima.'
-              : 'Pengajuan ditolak.',
-        ),
-      ),
-    );
+  Future<void> _decide(
+    StudentAttendance student, {
+    required bool accepted,
+  }) async {
+    final pengajuanId = student.pengajuanId;
+    if (pengajuanId == null) return;
+
+    setState(() => _isSubmitting = true);
+    try {
+      await dosenDataService.decidePengajuan(
+        pengajuanId: pengajuanId,
+        accepted: accepted,
+      );
+      ref.invalidate(attendanceSessionProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              accepted ? 'Pengajuan disetujui.' : 'Pengajuan ditolak.',
+            ),
+          ),
+        );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(lecturerErrorMessage(error)),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 }
 

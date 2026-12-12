@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mobile/data/api_config.dart';
 import 'package:mobile/data/dosen/dosen_data_service.dart';
 import 'package:mobile/data/dosen/dummy_lecturer_auth_repository.dart';
 
@@ -77,6 +78,84 @@ void main() {
     expect(session.ringkasan.hadir, 0);
     expect(session.ringkasan.alfa, 0);
     expect(session.ringkasan.total, 0);
+  });
+
+  test('keputusan dosen dikirim ke endpoint pengajuan yang benar', () async {
+    http.Request? captured;
+    final service = DosenDataService(
+      httpClient: MockClient((request) async {
+        captured = request;
+        return http.Response('{"status_pengajuan":"ditolak"}', 200);
+      }),
+    );
+
+    lecturerAuthRepository.currentAccessToken = 'test-token';
+    addTearDown(lecturerAuthRepository.logout);
+
+    await service.decidePengajuan(
+      pengajuanId: 'pengajuan-1',
+      accepted: false,
+      catatan: '  Surat tidak sesuai  ',
+    );
+
+    expect(captured, isNotNull);
+    expect(captured!.method, 'POST');
+    expect(
+      captured!.url.toString(),
+      '${ApiConfig.baseUrl}/dosen/pengajuan/pengajuan-1/keputusan',
+    );
+    expect(captured!.headers['Authorization'], 'Bearer test-token');
+    expect(jsonDecode(captured!.body), {
+      'keputusan': 'ditolak',
+      'catatan': 'Surat tidak sesuai',
+    });
+  });
+
+  test('keputusan yang sudah diputuskan menampilkan pesan backend', () async {
+    final service = DosenDataService(
+      httpClient: MockClient((_) async {
+        return http.Response(
+          jsonEncode({'detail': 'Pengajuan ini sudah diputuskan.'}),
+          409,
+          headers: {'Content-Type': 'application/json'},
+        );
+      }),
+    );
+
+    lecturerAuthRepository.currentAccessToken = 'test-token';
+    addTearDown(lecturerAuthRepository.logout);
+
+    expect(
+      () => service.decidePengajuan(
+        pengajuanId: 'pengajuan-1',
+        accepted: true,
+      ),
+      throwsA(
+        predicate<Exception>(
+          (error) => error.toString().contains('sudah diputuskan'),
+        ),
+      ),
+    );
+  });
+
+  test('tanpa sesi remote keputusan tidak dikirim', () async {
+    var called = false;
+    final service = DosenDataService(
+      httpClient: MockClient((_) async {
+        called = true;
+        return http.Response('{}', 200);
+      }),
+    );
+    await lecturerAuthRepository.logout();
+
+    await expectLater(
+      () => service.decidePengajuan(
+        pengajuanId: 'pengajuan-1',
+        accepted: true,
+      ),
+      throwsA(isA<Exception>()),
+    );
+    expect(called, isFalse);
   });
 
   test('all-alfa students remain visible after the session ends', () async {

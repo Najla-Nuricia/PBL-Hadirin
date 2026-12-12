@@ -217,8 +217,12 @@ class _JadwalHariIni extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final jadwal = dashboard.jadwal
-        .where((item) => _dayIndex(item.hari) == selectedDate.weekday)
+    final jadwal = (dashboard.calendarJadwal ?? dashboard.jadwal)
+        .where(
+          (item) =>
+              _dayIndex(item.hari) == selectedDate.weekday &&
+              (dashboard.isDemo || item.appliesOn(selectedDate)),
+        )
         .toList();
     final isToday = _sameDay(selectedDate, DateTime.now());
 

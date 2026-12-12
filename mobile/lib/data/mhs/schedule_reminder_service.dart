@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -15,8 +16,11 @@ import 'student_schedule.dart';
 /// - Toggle disimpan di SharedPreferences dan dijadwalkan ulang tiap kali
 ///   beranda memuat jadwal, sehingga alarm tetap berjalan walau app ditutup.
 class ScheduleReminderService {
-  ScheduleReminderService({FlutterLocalNotificationsPlugin? plugin})
-    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  ScheduleReminderService({
+    FlutterLocalNotificationsPlugin? plugin,
+    @visibleForTesting this._isAndroidOverride,
+    @visibleForTesting this._notificationsEnabledCheck,
+  }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const int leadMinutes = 30;
 
@@ -28,8 +32,13 @@ class ScheduleReminderService {
   static const _scheduledIdsKey = 'schedule_reminder.scheduled_ids.v2';
   static const _testNotificationId = 999999;
 
+  static const _alarmChannel = MethodChannel('hadirin/alarm');
   final FlutterLocalNotificationsPlugin _plugin;
+  final bool? _isAndroidOverride;
+  final Future<bool> Function()? _notificationsEnabledCheck;
   Future<void>? _initFuture;
+
+  bool get _isAndroid => _isAndroidOverride ?? (!kIsWeb && Platform.isAndroid);
 
   Future<void> init() {
     final pending = _initFuture;
@@ -71,27 +80,65 @@ class ScheduleReminderService {
 
   /// Izin notifikasi (Android 13+). Tidak boleh menggagalkan inisialisasi.
   Future<void> requestNotificationPermission() async {
-    if (kIsWeb || !Platform.isAndroid) return;
+    if (!_isAndroid) return;
     try {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       await android?.requestNotificationsPermission();
     } catch (e) {
       debugPrint('REMINDER_NOTIF_PERMISSION: $e');
     }
   }
 
-  /// Izin exact alarm (Android 12+). Dipanggil hanya saat user menyalakan
-  /// alarm, karena plugin membuka halaman Settings untuk grant permission.
-  Future<void> requestExactAlarmPermission() async {
-    if (kIsWeb || !Platform.isAndroid) return;
+  /// Cek izin exact alarm langsung dari native AlarmManager agar konsisten
+  /// dengan `AlarmRuntime.schedule`.
+  Future<bool> canScheduleExactAlarms() async {
+    if (!_isAndroid) return true;
     try {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-      await android?.requestExactAlarmsPermission();
+      final nativeResult = await _alarmChannel.invokeMethod<bool>(
+        'canScheduleExactAlarms',
+      );
+      if (nativeResult != null) return nativeResult;
+    } on MissingPluginException {
+      // Fallback ke plugin jika channel native tidak tersedia (mis. test).
+    } catch (e) {
+      debugPrint('REMINDER_CAN_EXACT_NATIVE: $e');
+    }
+    try {
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      return await android?.canScheduleExactNotifications() ?? false;
+    } catch (e) {
+      debugPrint('REMINDER_CAN_EXACT: $e');
+      return false;
+    }
+  }
+
+  /// Izin exact alarm (Android 12+). Hanya buka pengaturan sistem jika izin
+  /// belum diberikan, sehingga tidak mengganggu saat izin sudah aktif.
+  Future<bool> requestExactAlarmPermission() async {
+    if (!_isAndroid) return true;
+    if (await canScheduleExactAlarms()) return true;
+    try {
+      await _alarmChannel.invokeMethod<void>('openExactAlarmSettings');
+    } on MissingPluginException {
+      try {
+        final android = _plugin
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >();
+        await android?.requestExactAlarmsPermission();
+      } catch (e) {
+        debugPrint('REMINDER_EXACT_PERMISSION: $e');
+      }
     } catch (e) {
       debugPrint('REMINDER_EXACT_PERMISSION: $e');
     }
+    return canScheduleExactAlarms();
   }
 
   /// ID deterministik (FNV-1a 32-bit) dari hari + jam + nama matkul.
@@ -123,7 +170,7 @@ class ScheduleReminderService {
 
     for (var offset = 0; offset <= 7; offset++) {
       final day = DateTime(current.year, current.month, current.day + offset);
-      if (day.weekday != schedule.dayOfWeek) continue;
+      if (!schedule.occursOn(day)) continue;
       final classStart = DateTime(
         day.year,
         day.month,
@@ -154,7 +201,13 @@ class ScheduleReminderService {
     Set<int> enabledIds,
   ) async {
     await init();
-    final exact = await _canScheduleExactly();
+    if (_isAndroid && enabledIds.isNotEmpty) {
+      await _requireNotifications();
+    }
+    final exact = await canScheduleExactAlarms();
+    if (_isAndroid && enabledIds.isNotEmpty && !exact) {
+      throw StateError('Izin alarm presisi belum diberikan.');
+    }
     final scheduled = <int>{};
 
     for (final schedule in schedules) {
@@ -163,51 +216,80 @@ class ScheduleReminderService {
       final at = nextReminderTime(schedule);
       if (at == null) continue;
 
-      final body = '$leadMinutes menit lagi: ${schedule.courseName} '
+      final body =
+          '$leadMinutes menit lagi: ${schedule.courseName} '
           'di ${schedule.room}';
-      await _plugin.zonedSchedule(
-        id: id,
-        title: 'Pengingat kelas',
-        body: body,
-        scheduledDate: tz.TZDateTime.from(at, tz.local),
-        notificationDetails: _details(),
-        androidScheduleMode: exact
-            ? AndroidScheduleMode.exactAllowWhileIdle
-            : AndroidScheduleMode.inexactAllowWhileIdle,
-        payload: schedule.courseName,
-      );
+      if (_isAndroid) {
+        await _alarmChannel.invokeMethod<void>('schedule', {
+          'id': id,
+          'at': at.millisecondsSinceEpoch,
+          'body': body,
+        });
+      } else {
+        await _plugin.zonedSchedule(
+          id: id,
+          title: 'Pengingat kelas',
+          body: body,
+          scheduledDate: tz.TZDateTime.from(at, tz.local),
+          notificationDetails: _details(),
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          payload: schedule.courseName,
+        );
+      }
       scheduled.add(id);
     }
 
     final previous = await _loadScheduledIds();
     for (final stale in previous.difference(scheduled)) {
+      if (_isAndroid) {
+        await _alarmChannel.invokeMethod<void>('cancel', {'id': stale});
+      }
       await _plugin.cancel(id: stale);
     }
     await _saveScheduledIds(scheduled);
   }
 
-  Future<bool> _canScheduleExactly() async {
-    if (kIsWeb || !Platform.isAndroid) return true;
-    try {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-      return await android?.canScheduleExactNotifications() ?? false;
-    } catch (e) {
-      debugPrint('REMINDER_CAN_EXACT: $e');
-      return false;
+  Future<void> _requireNotifications() async {
+    if (_notificationsEnabledCheck != null) {
+      if (!await _notificationsEnabledCheck()) {
+        throw StateError('Izin notifikasi belum diberikan.');
+      }
+      return;
+    }
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (await android?.areNotificationsEnabled() != true) {
+      throw StateError('Izin notifikasi belum diberikan.');
     }
   }
 
   /// Langsung bunyikan alarm (tombol uji di banner).
   Future<void> showTestReminder(StudentSchedule schedule) async {
     await init();
+    if (_isAndroid) {
+      await _requireNotifications();
+      await _alarmChannel.invokeMethod<void>('fire', {
+        'body':
+            '$leadMinutes menit lagi: ${schedule.courseName} di ${schedule.room}',
+      });
+      return;
+    }
     await _plugin.show(
       id: _testNotificationId,
       title: 'Pengingat kelas (uji)',
-      body: '$leadMinutes menit lagi: ${schedule.courseName} di ${schedule.room}',
+      body:
+          '$leadMinutes menit lagi: ${schedule.courseName} di ${schedule.room}',
       notificationDetails: _details(),
       payload: schedule.courseName,
     );
+  }
+
+  Future<void> stopAlarm() async {
+    if (_isAndroid) {
+      await _alarmChannel.invokeMethod<void>('stop');
+    }
   }
 
   static NotificationDetails _details() => NotificationDetails(
@@ -235,7 +317,7 @@ class ScheduleReminderService {
   Future<Map<String, bool>> loadEnabledStates() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_prefKey);
-    if (raw == null || raw.isEmpty) return const <String, bool>{};
+    if (raw == null || raw.isEmpty) return <String, bool>{};
     try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       return {
@@ -244,12 +326,12 @@ class ScheduleReminderService {
       };
     } catch (e) {
       debugPrint('REMINDER_PREFS_READ: $e');
-      return const <String, bool>{};
+      return <String, bool>{};
     }
   }
 
   Future<void> saveEnabledState(int id, bool enabled) async {
-    final states = await loadEnabledStates();
+    final states = Map<String, bool>.of(await loadEnabledStates());
     states[id.toString()] = enabled;
     await _writeJson(_prefKey, states);
   }
@@ -257,7 +339,7 @@ class ScheduleReminderService {
   Future<Set<int>> _loadScheduledIds() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_scheduledIdsKey);
-    if (raw == null || raw.isEmpty) return const <int>{};
+    if (raw == null || raw.isEmpty) return <int>{};
     try {
       return (jsonDecode(raw) as List<dynamic>)
           .whereType<num>()
@@ -265,7 +347,7 @@ class ScheduleReminderService {
           .toSet();
     } catch (e) {
       debugPrint('REMINDER_SCHEDULED_READ: $e');
-      return const <int>{};
+      return <int>{};
     }
   }
 

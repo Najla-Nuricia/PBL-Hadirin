@@ -132,6 +132,37 @@ class DosenDataService {
     return LecturerDummyData.session;
   }
 
+  /// `POST /dosen/pengajuan/{id}/keputusan` — simpan keputusan dosen permanen.
+  Future<void> decidePengajuan({
+    required String pengajuanId,
+    required bool accepted,
+    String? catatan,
+  }) async {
+    if (!lecturerAuthRepository.hasRemoteSession) {
+      throw Exception('Keputusan pengajuan membutuhkan koneksi ke server.');
+    }
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/dosen/pengajuan/'
+      '${Uri.encodeComponent(pengajuanId)}/keputusan',
+    );
+    final res = await _client
+        .post(
+          uri,
+          headers: _headers,
+          body: jsonEncode({
+            'keputusan': accepted ? 'diterima' : 'ditolak',
+            if (catatan != null && catatan.trim().isNotEmpty)
+              'catatan': catatan.trim(),
+          }),
+        )
+        .timeout(_timeout);
+    if (res.statusCode == 200) return;
+    if (res.statusCode == 401) {
+      throw Exception('Sesi login berakhir. Silakan masuk ulang.');
+    }
+    throw Exception(_extractError(res, 'Gagal menyimpan keputusan pengajuan'));
+  }
+
   /// `GET /dosen/testing/lokasi-bypass` — status toggle testing milik dosen.
   Future<bool> loadLocationBypass() async {
     if (!lecturerAuthRepository.hasRemoteSession) return false;

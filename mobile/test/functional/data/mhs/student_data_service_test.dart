@@ -142,6 +142,8 @@ void main() {
                 'courseName': 'Basis Data',
                 'day_of_week': 3,
                 'dosen_nama': 'R. Ardinawati, M.Kom.',
+                'tanggal_mulai': '2026-09-01',
+                'tanggal_selesai': '2027-03-01',
               },
             ],
           }),
@@ -156,6 +158,8 @@ void main() {
     expect(schedules.single.scheduleId, 'jadwal-rabu');
     expect(schedules.single.dayOfWeek, DateTime.wednesday);
     expect(schedules.single.lecturerName, 'R. Ardinawati, M.Kom.');
+    expect(schedules.single.occursOn(DateTime(2026, 12, 16)), isTrue);
+    expect(schedules.single.occursOn(DateTime(2027, 3, 3)), isFalse);
   });
 
   test('pengajuan submits the selected schedule ID with its date', () async {

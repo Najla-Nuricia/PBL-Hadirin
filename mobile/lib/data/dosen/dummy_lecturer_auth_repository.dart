@@ -223,6 +223,12 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
     // Sesi remote: password wajib diubah di Supabase Auth lewat backend. Tanpa
     // ini, UI melaporkan sukses padahal password lama tetap berlaku.
     if (useRemoteApi && currentAccessToken != null) {
+      final account = _currentAccount;
+      if (account == null || _key(account.email) != key) {
+        throw const LecturerRemoteApiException(
+          'Sesi dosen tidak sesuai. Silakan login ulang.',
+        );
+      }
       final uri = Uri.parse('${ApiConfig.baseUrl}/auth/dosen/change-password');
       late http.Response response;
       try {
@@ -247,20 +253,15 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
       }
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        final account = _currentAccount;
-        if (account == null || _key(account.email) != key) {
-          throw const LecturerRemoteApiException(
-            'Sesi dosen tidak ditemukan. Silakan login ulang.',
-          );
-        }
         final updated = account.copyWith(password: newPassword);
+        final accountKey = _key(account.email);
         await LecturerSessionStorage.save(
           updated,
           currentAccessToken,
           refreshToken: currentRefreshToken,
           expiresAt: currentTokenExpiresAt,
         );
-        _accounts[key] = updated;
+        _accounts[accountKey] = updated;
         _currentAccount = updated;
         notifyListeners();
         return updated;
@@ -270,7 +271,10 @@ class DummyLecturerAuthRepository extends ChangeNotifier {
         response,
         'Gagal mengubah kata sandi (${response.statusCode}).',
       );
-      if (detail.toLowerCase().contains('saat ini')) {
+      final normalized = detail.toLowerCase();
+      if (response.statusCode == 400 &&
+          (normalized.contains('tidak sesuai') ||
+              normalized.contains('salah'))) {
         throw const WrongPasswordException();
       }
       throw LecturerRemoteApiException(detail, statusCode: response.statusCode);

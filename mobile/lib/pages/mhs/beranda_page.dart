@@ -25,6 +25,7 @@ class _BerandaPageState extends State<BerandaPage> {
   final Map<int, bool> _alarmStates = {};
 
   bool _showReminder = true;
+  late final Future<void> _alarmPermissions;
 
   StudentAccount get _account =>
       studentAuthRepository.currentAccount ??
@@ -66,6 +67,7 @@ class _BerandaPageState extends State<BerandaPage> {
   void initState() {
     super.initState();
     studentAuthRepository.addListener(_handleAccountChanged);
+    _alarmPermissions = _prepareAlarmPermissions();
     _loadData();
   }
 
@@ -134,16 +136,28 @@ class _BerandaPageState extends State<BerandaPage> {
     }
   }
 
+  Future<void> _prepareAlarmPermissions() async {
+    try {
+      await scheduleReminderService.init();
+    } catch (e) {
+      debugPrint('ALARM_PERMISSION_ERROR: $e');
+    }
+  }
+
   /// Terapkan preferensi alarm yang tersimpan, lalu jadwalkan ulang.
   Future<void> _restoreAlarmStates() async {
     final states = await scheduleReminderService.loadEnabledStates();
-    for (final schedule in _schedules) {
-      final key = ScheduleReminderService.idFor(schedule).toString();
-      final saved = states[key];
-      if (saved != null) {
-        _alarmStates[ScheduleReminderService.idFor(schedule)] = saved;
+    if (!mounted) return;
+    setState(() {
+      for (final schedule in _schedules) {
+        final id = ScheduleReminderService.idFor(schedule);
+        final saved = states[id.toString()];
+        if (saved != null) {
+          _alarmStates[id] = saved;
+        }
       }
-    }
+    });
+    await _alarmPermissions;
     if (!mounted) return;
     await scheduleReminderService.sync(_schedules, _enabledAlarmIds());
   }
@@ -156,14 +170,26 @@ class _BerandaPageState extends State<BerandaPage> {
   Future<void> _onAlarmToggle(int scheduleId, bool value) async {
     setState(() => _alarmStates[scheduleId] = value);
     try {
-      await scheduleReminderService.saveEnabledState(scheduleId, value);
+      await _alarmPermissions;
       if (value) {
-        await scheduleReminderService.requestExactAlarmPermission();
+        await scheduleReminderService.requestNotificationPermission();
+        final hasExactPermission = await scheduleReminderService
+            .canScheduleExactAlarms();
+        if (!hasExactPermission) {
+          if (mounted) setState(() => _alarmStates[scheduleId] = false);
+          _showAlarmMessage(
+            'Aktifkan izin "Alarm & pengingat", lalu kembali dan aktifkan alarm lagi.',
+          );
+          await scheduleReminderService.requestExactAlarmPermission();
+          return;
+        }
       }
       await scheduleReminderService.sync(_schedules, _enabledAlarmIds());
+      await scheduleReminderService.saveEnabledState(scheduleId, value);
     } catch (e) {
+      if (mounted) setState(() => _alarmStates[scheduleId] = !value);
       debugPrint('ALARM_SYNC_ERROR: $e');
-      _showAlarmError();
+      _showAlarmError(e);
     }
   }
 
@@ -173,10 +199,12 @@ class _BerandaPageState extends State<BerandaPage> {
         ? dummySchedules.first
         : _schedules.first;
     try {
+      await _alarmPermissions;
+      await scheduleReminderService.requestNotificationPermission();
       await scheduleReminderService.showTestReminder(schedule);
     } catch (e) {
       debugPrint('ALARM_TEST_ERROR: $e');
-      _showAlarmError();
+      _showAlarmError(e);
       return;
     }
     if (!mounted) return;
@@ -191,13 +219,28 @@ class _BerandaPageState extends State<BerandaPage> {
     });
   }
 
-  void _showAlarmError() {
+  void _showAlarmError(Object error) {
+    final detail = error.toString().toLowerCase();
+    if (detail.contains('notifikasi')) {
+      _showAlarmMessage(
+        'Izin notifikasi belum aktif. Aktifkan izin notifikasi di pengaturan perangkat.',
+      );
+      return;
+    }
+    if (detail.contains('presisi') || detail.contains('exact')) {
+      _showAlarmMessage(
+        'Izin alarm presisi belum aktif. Buka pengaturan perangkat > Alarm & pengingat lalu izinkan Hadir.in.',
+      );
+      return;
+    }
+    _showAlarmMessage('Alarm tidak dapat diatur saat ini. Coba lagi.');
+  }
+
+  void _showAlarmMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Alarm tidak dapat diatur pada perangkat ini.'),
-      ),
-    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -270,9 +313,10 @@ class _BerandaPageState extends State<BerandaPage> {
                             label: 'Pengingat kelas',
                             child: _ReminderBanner(
                               reminder: _reminder!,
-                              onDismiss: () =>
-                                  setState(() => _showReminder = false),
-                              onTest: _fireTestReminder,
+                              onDismiss: () {
+                                scheduleReminderService.stopAlarm();
+                                setState(() => _showReminder = false);
+                              },
                             ),
                           ),
                         if (_showReminder && _reminder != null)
@@ -303,7 +347,10 @@ class _BerandaPageState extends State<BerandaPage> {
                 ),
               ),
             ),
-            _AlarmInfoBanner(colorScheme: colorScheme),
+            _AlarmInfoBanner(
+              colorScheme: colorScheme,
+              onTest: _fireTestReminder,
+            ),
           ],
         ),
       ),
@@ -388,15 +435,10 @@ class _BerandaPageState extends State<BerandaPage> {
 // Reminder Banner
 // ─────────────────────────────────────────────────────────
 class _ReminderBanner extends StatelessWidget {
-  const _ReminderBanner({
-    required this.reminder,
-    required this.onDismiss,
-    required this.onTest,
-  });
+  const _ReminderBanner({required this.reminder, required this.onDismiss});
 
   final ClassReminder reminder;
   final VoidCallback onDismiss;
-  final VoidCallback onTest;
 
   @override
   Widget build(BuildContext context) {
@@ -439,18 +481,6 @@ class _ReminderBanner extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-          IconButton(
-            tooltip: 'Uji alarm',
-            onPressed: onTest,
-            icon: Icon(
-              PhosphorIconsRegular.alarm,
-              color: colorScheme.onTertiaryContainer,
-              size: 18,
-            ),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-            visualDensity: VisualDensity.compact,
           ),
           GestureDetector(
             onTap: onDismiss,
@@ -725,9 +755,15 @@ class _ScheduleSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final dayDates = _currentWeekDayNumbers();
+    final now = DateTime.now();
+    final selectedDate = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: now.weekday - selectedDay));
     final sourceSchedules = schedules ?? dummySchedules;
     final filteredSchedules = sourceSchedules
-        .where((s) => s.dayOfWeek == selectedDay)
+        .where((s) => s.occursOn(selectedDate))
         .toList();
 
     return Container(
@@ -946,8 +982,9 @@ class _ScheduleItem extends StatelessWidget {
 // Alarm Info Banner (bottom)
 // ─────────────────────────────────────────────────────────
 class _AlarmInfoBanner extends StatelessWidget {
-  const _AlarmInfoBanner({required this.colorScheme});
+  const _AlarmInfoBanner({required this.colorScheme, required this.onTest});
   final ColorScheme colorScheme;
+  final VoidCallback onTest;
 
   @override
   Widget build(BuildContext context) {
@@ -972,6 +1009,7 @@ class _AlarmInfoBanner extends StatelessWidget {
               ),
             ),
           ),
+          TextButton(onPressed: onTest, child: const Text('Test Alarm')),
         ],
       ),
     );

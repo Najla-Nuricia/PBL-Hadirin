@@ -39,6 +39,8 @@ void main() {
           courseName: 'Basis Data',
           kelas: 'TI-3A',
           hari: weekdays[today.weekday - 1],
+          periodStart: DateTime(today.year, today.month, today.day - 7),
+          periodEnd: DateTime(today.year, today.month, today.day + 7),
           summary: const AttendanceSummary(hadir: 1, alfa: 15, total: 16),
         ),
       ],
@@ -98,5 +100,15 @@ void main() {
     );
     expect(find.text('0 hadir • 0 alfa'), findsOneWidget);
     expect(find.text('1 hadir • 15 alfa'), findsNothing);
+
+    await tester.tap(find.byTooltip('Minggu berikutnya'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tidak ada jadwal tanggal ini'), findsOneWidget);
+    expect(find.text('Basis Data'), findsNothing);
+    expect(requestedQueries, hasLength(2));
+
+    await tester.tap(find.byTooltip('Minggu sebelumnya'));
+    await tester.pumpAndSettle();
+    expect(find.text('Basis Data'), findsOneWidget);
   });
 }
