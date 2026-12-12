@@ -239,12 +239,10 @@ class AdminMasterDataService {
     return Dosen.fromAdminApiJson(_directObject(response));
   }
 
-  /// Optional fields dikirim hanya bila terisi, agar tidak lolos validasi
-  /// email backend (string kosong dianggap email invalid).
   Future<DosenCreateResult> createDosen({
     required String nip,
     required String nama,
-    String? email,
+    required String email,
     String? noHp,
   }) async {
     final response = await _send(
@@ -266,7 +264,7 @@ class AdminMasterDataService {
   Future<Dosen> updateDosen({
     required String nip,
     required String nama,
-    String? email,
+    required String email,
     String? noHp,
   }) async {
     final response = await _send(
@@ -297,15 +295,15 @@ class AdminMasterDataService {
   Map<String, dynamic> _dosenPayload({
     required String nip,
     required String nama,
-    String? email,
+    required String email,
     String? noHp,
   }) {
-    final cleanEmail = email?.trim() ?? '';
+    final cleanEmail = email.trim();
     final cleanNoHp = noHp?.trim() ?? '';
     return {
       'nip': nip.trim(),
       'nama': nama.trim(),
-      if (cleanEmail.isNotEmpty) 'email': cleanEmail,
+      'email': cleanEmail,
       if (cleanNoHp.isNotEmpty) 'no_hp': cleanNoHp,
     };
   }

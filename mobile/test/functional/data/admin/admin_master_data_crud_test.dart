@@ -150,7 +150,7 @@ void main() {
       expect(items.single.authUserId, isNull);
     });
 
-    test('create menghilangkan email/no_hp kosong dan membaca initial_password',
+    test('create mengirim email dan membaca initial_password',
         () async {
       final service = AdminMasterDataService(
         tokenProvider: () => 'jwt-admin',
@@ -161,8 +161,8 @@ void main() {
           expect(body, {
             'nip': '198501012010121001',
             'nama': 'Budi Santoso',
+            'email': 'budi@polinema.ac.id',
           });
-          expect(body.containsKey('email'), isFalse);
           expect(body.containsKey('no_hp'), isFalse);
           expect(body.containsKey('created_at'), isFalse);
           return jsonResponse({
@@ -176,7 +176,7 @@ void main() {
       final result = await service.createDosen(
         nip: '198501012010121001',
         nama: 'Budi Santoso',
-        email: '   ',
+        email: ' budi@polinema.ac.id ',
         noHp: '',
       );
       expect(result.initialPassword, 'dosen123');

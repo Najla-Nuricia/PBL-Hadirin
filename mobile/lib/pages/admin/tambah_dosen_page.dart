@@ -223,12 +223,14 @@ class _TambahDosenPageState extends State<TambahDosenPage> {
             const SizedBox(height: AppSpacing.lg),
             LabeledTextField(
               label: 'Email',
+              required: true,
               controller: _emailController,
               hint: 'budi@polinema.ac.id',
-              helper: 'Opsional. Kosongkan jika tidak ada.',
+              helper: 'Email digunakan untuk akun dosen.',
               validator: (value) {
                 final email = (value ?? '').trim();
-                if (email.isEmpty) return null;
+                if (email.isEmpty) return 'Email dosen wajib diisi';
+                if (email.length > 150) return 'Email maksimal 150 karakter';
                 return _emailPattern.hasMatch(email) ? null : 'Email tidak valid';
               },
             ),
