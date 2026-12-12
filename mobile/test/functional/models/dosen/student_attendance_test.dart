@@ -46,6 +46,36 @@ void main() {
     expect(student.status, AttendanceStatus.belumAbsen);
   });
 
+  test('rejected leave stays alfa in the roster and recap', () {
+    final session = AttendanceSession.fromApiJson({
+      'date': '2026-12-07',
+      'students': [
+        {'nim': '001', 'name': 'Izin ditolak', 'status': 'alfa'},
+        {'nim': '002', 'name': 'Hadir', 'status': 'hadir'},
+        {'nim': '003', 'name': 'Belum absen', 'status': 'belum_absen'},
+      ],
+      'summary': {
+        'hadir': 1,
+        'izin': 0,
+        'sakit': 0,
+        'belum_absen': 1,
+        'alfa': 1,
+        'total': 3,
+        'persentase_kehadiran': 50,
+      },
+    });
+
+    expect(session.students.map((student) => student.status), [
+      AttendanceStatus.alfa,
+      AttendanceStatus.hadir,
+      AttendanceStatus.belumAbsen,
+    ]);
+    expect(session.ringkasan.alfa, 1);
+    expect(session.ringkasan.hadir, 1);
+    expect(session.ringkasan.belumAbsen, 1);
+    expect(session.ringkasan.persentaseKehadiran, 50);
+  });
+
   test('API recap does not count pending students as alfa', () {
     final session = AttendanceSession.fromApiJson({
       'date': '2026-12-11',
