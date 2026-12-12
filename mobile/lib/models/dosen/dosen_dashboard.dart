@@ -10,6 +10,8 @@ class DosenJadwalItem {
     this.courseName,
     this.kelas,
     this.hari,
+    this.periodStart,
+    this.periodEnd,
     this.startTime = '',
     this.endTime = '',
     this.room,
@@ -27,6 +29,8 @@ class DosenJadwalItem {
       courseName: json['course_name'] as String?,
       kelas: json['kelas'] as String?,
       hari: json['hari'] as String?,
+      periodStart: DateTime.tryParse(json['tanggal_mulai'] as String? ?? ''),
+      periodEnd: DateTime.tryParse(json['tanggal_selesai'] as String? ?? ''),
       startTime: (json['start_time'] as String?) ?? '',
       endTime: (json['end_time'] as String?) ?? '',
       room: json['room'] as String?,
@@ -45,6 +49,8 @@ class DosenJadwalItem {
   final String? courseName;
   final String? kelas;
   final String? hari;
+  final DateTime? periodStart;
+  final DateTime? periodEnd;
   final String startTime;
   final String endTime;
   final String? room;
@@ -54,6 +60,14 @@ class DosenJadwalItem {
   final AttendanceSummary summary;
 
   String get courseLabel => courseName ?? courseCode ?? 'Mata kuliah';
+
+  bool appliesOn(DateTime value) {
+    final start = periodStart;
+    final end = periodEnd;
+    if (start == null || end == null) return false;
+    final day = DateTime(value.year, value.month, value.day);
+    return !day.isBefore(start) && !day.isAfter(end);
+  }
 
   bool matches({required String kelas, required String mataKuliah}) {
     bool same(String? a, String b) =>
@@ -70,6 +84,7 @@ class DosenDashboard {
     required this.summary,
     required this.jadwal,
     required this.kelas,
+    this.calendarJadwal,
     this.hari,
     this.totalKelas = 0,
     this.totalJadwal = 0,
@@ -98,6 +113,10 @@ class DosenDashboard {
           .whereType<Map<String, dynamic>>()
           .map(DosenJadwalItem.fromJson)
           .toList(growable: false),
+      calendarJadwal: (json['jadwal_kalender'] as List<dynamic>?)
+          ?.whereType<Map<String, dynamic>>()
+          .map(DosenJadwalItem.fromJson)
+          .toList(growable: false),
       kelas: (json['kelas'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
           .toList(growable: false),
@@ -112,6 +131,7 @@ class DosenDashboard {
   final String? hari;
   final AttendanceSummary summary;
   final List<DosenJadwalItem> jadwal;
+  final List<DosenJadwalItem>? calendarJadwal;
   final List<Map<String, dynamic>> kelas;
   final int totalKelas;
   final int totalJadwal;
@@ -169,7 +189,10 @@ class DosenDashboard {
     required DateTime tanggal,
   }) {
     var items = jadwal
-        .where((j) => _sameName(j.kelas, kelas) && _isoDay(j.hari) == tanggal.weekday)
+        .where(
+          (j) =>
+              _sameName(j.kelas, kelas) && _isoDay(j.hari) == tanggal.weekday,
+        )
         .toList();
     if (items.isEmpty) {
       items = jadwal.where((j) => _sameName(j.kelas, kelas)).toList();
