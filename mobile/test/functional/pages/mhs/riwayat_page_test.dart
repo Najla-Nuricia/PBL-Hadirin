@@ -25,6 +25,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Surat: surat_sakit_12_nov_2026.pdf'), findsOneWidget);
+    expect(find.text('Disetujui'), findsOneWidget);
   });
 
   testWidgets('status filter omits Belum Absen', (tester) async {

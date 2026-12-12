@@ -1,3 +1,5 @@
+import '../../models/pengajuan_status.dart';
+
 /// Model untuk rekap kehadiran mahasiswa.
 class StudentAttendanceSummary {
   const StudentAttendanceSummary({
@@ -50,7 +52,7 @@ class StudentAttendanceRecord {
   final String? dokumenUrl;
   final String? dokumenPath;
   final String? jenisPengajuan;
-  final String? statusPengajuan;
+  final PengajuanStatus? statusPengajuan;
 
   bool get hasDocument => dokumenUrl != null && dokumenUrl!.trim().isNotEmpty;
 
@@ -89,7 +91,7 @@ const dummyAttendanceRecords = [
     dokumenUrl: 'https://example.com/surat_sakit_12_nov_2026.pdf',
     dokumenPath: 'demo/surat_sakit_12_nov_2026.pdf',
     jenisPengajuan: 'sakit',
-    statusPengajuan: 'disetujui',
+    statusPengajuan: PengajuanStatus.diterima,
   ),
   StudentAttendanceRecord(
     date: '2026-11-08',

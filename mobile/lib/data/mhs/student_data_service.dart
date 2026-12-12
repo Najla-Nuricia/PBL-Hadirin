@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../api_config.dart';
 import '../../models/mhs/student_profile.dart';
+import '../../models/pengajuan_status.dart';
 import 'dummy_student_auth_repository.dart';
 import 'student_attendance.dart';
 import 'student_schedule.dart';
@@ -291,9 +292,10 @@ class StudentDataService {
             jenisPengajuan:
                 (dokumen?['jenis'] as String?) ??
                 (m['jenis_pengajuan'] as String?),
-            statusPengajuan:
-                (dokumen?['status_pengajuan'] as String?) ??
-                (m['status_pengajuan'] as String?),
+            statusPengajuan: PengajuanStatus.fromApi(
+              (dokumen?['status_pengajuan'] as String?) ??
+                  (m['status_pengajuan'] as String?),
+            ),
           );
         }).toList();
       }

@@ -5,6 +5,7 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 import '../../data/mhs/dummy_student_auth_repository.dart';
 import '../../data/mhs/student_attendance.dart';
 import '../../data/mhs/student_data_service.dart';
+import '../../models/pengajuan_status.dart';
 import '../../widgets/widgets.dart';
 import 'widgets/chip_scroller.dart';
 import 'widgets/content_width.dart';
@@ -368,7 +369,17 @@ class _RecordRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            AppStatusBadge.attendance(record.status.name),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppStatusBadge.attendance(record.status.name),
+                if (record.statusPengajuan != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  _PengajuanBadge(status: record.statusPengajuan!),
+                ],
+              ],
+            ),
           ],
         ),
       ),
@@ -378,6 +389,31 @@ class _RecordRow extends StatelessWidget {
     return MergeSemantics(
       child: InkWell(onTap: () => _showDocument(context, record), child: row),
     );
+  }
+}
+
+class _PengajuanBadge extends StatelessWidget {
+  const _PengajuanBadge({required this.status});
+
+  final PengajuanStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (tone, icon) = switch (status) {
+      PengajuanStatus.pending => (
+        StatusTone.neutral,
+        PhosphorIconsRegular.clock,
+      ),
+      PengajuanStatus.diterima => (
+        StatusTone.success,
+        PhosphorIconsRegular.checkCircle,
+      ),
+      PengajuanStatus.ditolak => (
+        StatusTone.danger,
+        PhosphorIconsRegular.xCircle,
+      ),
+    };
+    return AppStatusBadge(label: status.label, tone: tone, icon: icon);
   }
 }
 

@@ -116,18 +116,3 @@ final studentByIdProvider = Provider.family<StudentAttendance?, String>((
   return null;
 });
 
-/// Keputusan dosen atas pengajuan izin/sakit.
-enum LeaveDecision { accepted, rejected }
-
-class LeaveDecisionNotifier extends Notifier<Map<String, LeaveDecision>> {
-  @override
-  Map<String, LeaveDecision> build() => {};
-
-  void decide(String studentId, LeaveDecision decision) =>
-      state = {...state, studentId: decision};
-}
-
-final leaveDecisionProvider =
-    NotifierProvider<LeaveDecisionNotifier, Map<String, LeaveDecision>>(
-      LeaveDecisionNotifier.new,
-    );

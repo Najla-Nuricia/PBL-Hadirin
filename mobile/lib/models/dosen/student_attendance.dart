@@ -1,4 +1,5 @@
 // lib/models/dosen/student_attendance.dart
+import '../pengajuan_status.dart';
 import 'attendance_status.dart';
 
 class SupportingDocument {
@@ -119,6 +120,8 @@ class StudentAttendance {
     this.checkInTime,
     this.note,
     this.document,
+    this.pengajuanId,
+    this.pengajuanStatus,
   });
 
   factory StudentAttendance.fromJson(Map<String, dynamic> json) {
@@ -132,6 +135,10 @@ class StudentAttendance {
       checkInTime: json['checkInTime'] as String?,
       note: json['note'] as String?,
       document: SupportingDocument.fromAttendanceJson(json),
+      pengajuanId: json['pengajuan_id'] as String?,
+      pengajuanStatus: PengajuanStatus.fromApi(
+        json['pengajuan_status'] as String?,
+      ),
     );
   }
 
@@ -142,6 +149,10 @@ class StudentAttendance {
   final String? checkInTime;
   final String? note;
   final SupportingDocument? document;
+
+  /// ID `pengajuan_ketidakhadiran`; dipakai sebagai kunci keputusan dosen.
+  final String? pengajuanId;
+  final PengajuanStatus? pengajuanStatus;
 
   String get id => nim;
 
