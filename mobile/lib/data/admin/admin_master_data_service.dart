@@ -8,6 +8,7 @@ import 'admin_auth_repository.dart';
 import 'jadwal.dart';
 import 'kelas.dart';
 import 'mahasiswa.dart';
+import 'ruangan.dart';
 import 'tahun_ajaran.dart';
 
 /// Hasil create dosen. `initialPassword` hanya dikirim backend sekali pada
@@ -249,12 +250,9 @@ class AdminMasterDataService {
       () => _client.post(
         _uri('/admin/dosen'),
         headers: _jsonHeaders(),
-        body: jsonEncode(_dosenPayload(
-          nip: nip,
-          nama: nama,
-          email: email,
-          noHp: noHp,
-        )),
+        body: jsonEncode(
+          _dosenPayload(nip: nip, nama: nama, email: email, noHp: noHp),
+        ),
       ),
       expectedStatus: 201,
     );
@@ -271,12 +269,9 @@ class AdminMasterDataService {
       () => _client.put(
         _uri('/admin/dosen/${Uri.encodeComponent(nip)}'),
         headers: _jsonHeaders(),
-        body: jsonEncode(_dosenPayload(
-          nip: nip,
-          nama: nama,
-          email: email,
-          noHp: noHp,
-        )),
+        body: jsonEncode(
+          _dosenPayload(nip: nip, nama: nama, email: email, noHp: noHp),
+        ),
       ),
     );
     return Dosen.fromAdminApiJson(_objectData(response));
@@ -333,6 +328,18 @@ class AdminMasterDataService {
     );
     return _listData(response)
         .map(Ruangan.fromAdminApiJson)
+        .toList(growable: false);
+  }
+
+  Future<List<RuanganQrItem>> listRuanganQr() async {
+    final response = await _send(
+      () => _client.get(
+        _uri('/admin/ruangan/qr-statis'),
+        headers: _authHeaders(),
+      ),
+    );
+    return _listData(response)
+        .map(RuanganQrItem.fromJson)
         .toList(growable: false);
   }
 
@@ -440,10 +447,7 @@ class AdminMasterDataService {
     }
     if (status != null) query['status'] = status.apiValue;
     final response = await _send(
-      () => _client.get(
-        _uri('/admin/kelas', query),
-        headers: _authHeaders(),
-      ),
+      () => _client.get(_uri('/admin/kelas', query), headers: _authHeaders()),
     );
     return _listData(response)
         .map(Kelas.fromAdminApiJson)
@@ -472,14 +476,16 @@ class AdminMasterDataService {
       () => _client.post(
         _uri('/admin/kelas'),
         headers: _jsonHeaders(),
-        body: jsonEncode(_kelasPayload(
-          nama: nama,
-          tingkat: tingkat,
-          programStudiKode: programStudiKode,
-          tahunAjaranId: tahunAjaranId,
-          kapasitas: kapasitas,
-          status: status,
-        )),
+        body: jsonEncode(
+          _kelasPayload(
+            nama: nama,
+            tingkat: tingkat,
+            programStudiKode: programStudiKode,
+            tahunAjaranId: tahunAjaranId,
+            kapasitas: kapasitas,
+            status: status,
+          ),
+        ),
       ),
       expectedStatus: 201,
     );
@@ -501,14 +507,16 @@ class AdminMasterDataService {
       () => _client.put(
         _uri('/admin/kelas/${Uri.encodeComponent(id)}'),
         headers: _jsonHeaders(),
-        body: jsonEncode(_kelasPayload(
-          nama: nama,
-          tingkat: tingkat,
-          programStudiKode: programStudiKode,
-          tahunAjaranId: tahunAjaranId,
-          kapasitas: kapasitas,
-          status: status,
-        )),
+        body: jsonEncode(
+          _kelasPayload(
+            nama: nama,
+            tingkat: tingkat,
+            programStudiKode: programStudiKode,
+            tahunAjaranId: tahunAjaranId,
+            kapasitas: kapasitas,
+            status: status,
+          ),
+        ),
       ),
     );
     final updated = Kelas.fromAdminApiJson(_objectData(response));
@@ -545,16 +553,17 @@ class AdminMasterDataService {
   ).toAdminApiJson();
 
   /// Daftar mahasiswa untuk halaman kelola data admin.
-  Future<List<AdminMahasiswa>> listMahasiswa({String? search, String? kelasId}) async {
+  Future<List<AdminMahasiswa>> listMahasiswa({
+    String? search,
+    String? kelasId,
+  }) async {
     final query = _searchQuery(search);
     if (kelasId != null && kelasId.trim().isNotEmpty) {
       query['kelas_id'] = kelasId.trim();
     }
     final response = await _send(
-      () => _client.get(
-        _uri('/admin/mahasiswa', query),
-        headers: _authHeaders(),
-      ),
+      () =>
+          _client.get(_uri('/admin/mahasiswa', query), headers: _authHeaders()),
     );
     return _listData(response)
         .map(AdminMahasiswa.fromAdminApiJson)
@@ -659,10 +668,7 @@ class AdminMasterDataService {
         statusCode: response.statusCode,
       );
     }
-    return AdminRemoteApiException(
-      detail,
-      statusCode: response.statusCode,
-    );
+    return AdminRemoteApiException(detail, statusCode: response.statusCode);
   }
 
   String _extractDetail(http.Response response, String fallback) {
