@@ -16,10 +16,11 @@ For help getting started with Flutter development, view the
 online documentation, which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
 
-## Menjalankan dengan backend lokal
+## Menjalankan dengan backend
 
-Default base URL di `lib/data/api_config.dart` adalah `http://10.0.2.2:8000`
-(emulator Android). Perangkat fisik tidak bisa memakai alamat itu, jadi pilih
+Default base URL di `lib/data/api_config.dart` adalah `https://api.hadirin.link`
+(backend yang sudah di-deploy). Untuk menjalankan dengan backend lokal, override
+via `--dart-define`. Perangkat fisik tidak bisa memakai `10.0.2.2`, jadi pilih
 salah satu:
 
 - **Lewat kabel USB (adb reverse)** — paling cepat:

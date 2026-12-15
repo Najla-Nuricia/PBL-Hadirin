@@ -1,15 +1,19 @@
 /// Model untuk jadwal kelas mahasiswa.
 class StudentSchedule {
   const StudentSchedule({
+    this.scheduleId,
     required this.courseName,
     required this.startTime,
     required this.endTime,
     required this.room,
     required this.lecturerName,
     required this.dayOfWeek,
+    this.periodStart,
+    this.periodEnd,
     this.hasAlarm = false,
   });
 
+  final String? scheduleId;
   final String courseName;
   final String startTime;
   final String endTime;
@@ -18,15 +22,27 @@ class StudentSchedule {
 
   /// 1 = Senin, 2 = Selasa, ... 7 = Minggu
   final int dayOfWeek;
+  final DateTime? periodStart;
+  final DateTime? periodEnd;
   final bool hasAlarm;
 
+  bool occursOn(DateTime value) {
+    final day = DateTime(value.year, value.month, value.day);
+    return day.weekday == dayOfWeek &&
+        (periodStart == null || !day.isBefore(periodStart!)) &&
+        (periodEnd == null || !day.isAfter(periodEnd!));
+  }
+
   StudentSchedule copyWith({bool? hasAlarm}) => StudentSchedule(
+    scheduleId: scheduleId,
     courseName: courseName,
     startTime: startTime,
     endTime: endTime,
     room: room,
     lecturerName: lecturerName,
     dayOfWeek: dayOfWeek,
+    periodStart: periodStart,
+    periodEnd: periodEnd,
     hasAlarm: hasAlarm ?? this.hasAlarm,
   );
 }

@@ -68,7 +68,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       studentRouter.routeInformationProvider.value.uri.path,
-      StudentRoutePaths.beranda,
+      StudentRoutePaths.profil,
     );
 
     await tester.tap(find.text('Surat').first);

@@ -1,9 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../data/mhs/dummy_student_auth_repository.dart';
 import '../../data/mhs/student_attendance.dart';
 import '../../data/mhs/student_data_service.dart';
+import '../../models/pengajuan_status.dart';
+import '../../widgets/widgets.dart';
+import 'widgets/chip_scroller.dart';
+import 'widgets/content_width.dart';
+import 'widgets/friendly_error.dart';
+
+const _recapStatuses = [
+  AttendanceStatus.hadir,
+  AttendanceStatus.izin,
+  AttendanceStatus.sakit,
+  AttendanceStatus.alfa,
+];
+
+const _months = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+String _formatAttendanceDate(String rawDate) {
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(rawDate);
+  if (match == null) return rawDate;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  if (month < 1 || month > _months.length) {
+    return rawDate;
+  }
+  final date = DateTime.utc(year, month, day);
+  if (date.year != year || date.month != month || date.day != day) {
+    return rawDate;
+  }
+  return '$day ${_months[month - 1]} $year';
+}
 
 class RiwayatPage extends StatefulWidget {
   const RiwayatPage({super.key});
@@ -13,7 +57,6 @@ class RiwayatPage extends StatefulWidget {
 }
 
 class _RiwayatPageState extends State<RiwayatPage> {
-  String _selectedSemester = 'Ganjil 2026/2027';
   AttendanceStatus? _selectedStatus;
   List<StudentAttendanceRecord> _records = const [];
   StudentAttendanceSummary _summary = const StudentAttendanceSummary(
@@ -23,6 +66,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
     alfa: 0,
   );
   bool _isLoading = false;
+  String? _loadError;
 
   @override
   void initState() {
@@ -35,11 +79,15 @@ class _RiwayatPageState extends State<RiwayatPage> {
       setState(() {
         _records = dummyAttendanceRecords;
         _summary = dummyAttendanceSummary;
+        _loadError = null;
       });
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
       final results = await Future.wait([
         studentDataService.loadAttendanceSummary(),
@@ -52,9 +100,12 @@ class _RiwayatPageState extends State<RiwayatPage> {
       });
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('$error')));
+      setState(() {
+        _loadError = friendlyError(
+          error,
+          fallback: 'Periksa koneksi internet, lalu coba lagi.',
+        );
+      });
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -62,8 +113,8 @@ class _RiwayatPageState extends State<RiwayatPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final records = _records
+        .where((record) => record.status != AttendanceStatus.belumAbsen)
         .where(
           (record) =>
               _selectedStatus == null || record.status == _selectedStatus,
@@ -71,218 +122,142 @@ class _RiwayatPageState extends State<RiwayatPage> {
         .toList();
 
     return Scaffold(
-      backgroundColor: colorScheme.surface,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildAppBar(colorScheme),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _loadData,
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildFilter(
-                        label: 'Semester',
-                        value: _selectedSemester,
-                        items: const [
-                          'Ganjil 2026/2027',
-                          'Genap 2025/2026',
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => _selectedSemester = value);
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                      _buildFilter(
-                        label: 'Status',
-                        value: _selectedStatus == null
-                            ? 'Semua Status'
-                            : _statusLabel(_selectedStatus!),
-                        items: const [
-                          'Semua Status',
-                          'Hadir',
-                          'Izin',
-                          'Sakit',
-                          'Alfa',
-                        ],
-                        onChanged: (value) => setState(
-                          () => _selectedStatus = value == 'Semua Status'
-                              ? null
-                              : _statusFromLabel(value!),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _buildCounters(colorScheme),
-                      const SizedBox(height: 12),
-                      if (_isLoading)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 32),
-                          child: Center(child: CircularProgressIndicator()),
-                        )
-                      else if (records.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 32),
-                          child: Text(
-                            'Belum ada riwayat untuk status ini.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: colorScheme.onSurfaceVariant),
-                          ),
-                        )
-                      else
-                        ...records.map(
-                          (record) => Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: _AttendanceTile(record: record),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAppBar(ColorScheme colorScheme) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            'Riwayat Absensi',
-            style: TextStyle(
-              color: colorScheme.onSurface,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
+      appBar: SkyAppBar(
+        title: const Text('Riwayat'),
+        titleSpacing: AppSpacing.page,
+        actions: [
           IconButton(
             onPressed: _isLoading ? null : _loadData,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(PhosphorIconsRegular.arrowsClockwise),
             tooltip: 'Muat ulang',
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildFilter({
-    required String label,
-    required String value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: colorScheme.onSurface,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
+      body: AuroraBackground(
+        child: SafeArea(
+          top: false,
+          child: RefreshIndicator(
+            onRefresh: _loadData,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.page,
+                AppSpacing.md,
+                AppSpacing.page,
+                AppSpacing.xxl,
+              ),
+              child: ContentWidth(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_isLoading) ...const [
+                      AppSkeleton(height: 132, radius: AppRadius.lg),
+                      SizedBox(height: AppSpacing.lg),
+                      AppSkeletonList(rows: 4),
+                    ] else if (_loadError != null)
+                      AppErrorState(message: _loadError!, onRetry: _loadData)
+                    else ...[
+                      _SummaryCard(summary: _summary),
+                      const SizedBox(height: AppSpacing.lg),
+                      _StatusFilter(
+                        selected: _selectedStatus,
+                        onChanged: (status) =>
+                            setState(() => _selectedStatus = status),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Card(
+                        child: records.isEmpty
+                            ? AppEmptyState(
+                                icon: PhosphorIconsRegular.fileText,
+                                title: _selectedStatus == null
+                                    ? 'Belum ada riwayat kehadiran.'
+                                    : 'Belum ada riwayat untuk status ini.',
+                                message:
+                                    'Catatan kehadiranmu akan tampil di sini.',
+                              )
+                            : Column(
+                                children: [
+                                  for (var i = 0; i < records.length; i++) ...[
+                                    if (i > 0) const Divider(),
+                                    _RecordRow(record: records[i]),
+                                  ],
+                                ],
+                              ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 4),
-        DropdownButtonFormField<String>(
-          initialValue: value,
-          isDense: true,
-          decoration: InputDecoration(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: colorScheme.outline),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: colorScheme.outline),
-            ),
-          ),
-          icon: const Icon(Icons.keyboard_arrow_down, size: 18),
-          items: items
-              .map((item) => DropdownMenuItem(value: item, child: Text(item)))
-              .toList(),
-          onChanged: onChanged,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCounters(ColorScheme colorScheme) {
-    return Row(
-      children: [
-        _Counter(
-          label: 'Hadir',
-          value: _summary.hadir,
-          color: colorScheme.secondary,
-        ),
-        const SizedBox(width: 8),
-        _Counter(
-          label: 'Izin',
-          value: _summary.izin,
-          color: colorScheme.primary,
-        ),
-        const SizedBox(width: 8),
-        _Counter(
-          label: 'Sakit',
-          value: _summary.sakit,
-          color: colorScheme.tertiary,
-        ),
-        const SizedBox(width: 8),
-        _Counter(
-          label: 'Alfa',
-          value: _summary.alfa,
-          color: colorScheme.error,
-        ),
-      ],
+      ),
     );
   }
 }
 
-class _Counter extends StatelessWidget {
-  const _Counter({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.summary});
 
-  final String label;
-  final int value;
-  final Color color;
+  final StudentAttendanceSummary summary;
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(8),
+    final text = Theme.of(context).textTheme;
+    final total = summary.hadir + summary.izin + summary.sakit + summary.alfa;
+    final percent = total == 0 ? 0 : (summary.hadir * 100 / total).round();
+
+    return Card(
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFEDF3FF), Colors.white],
+          ),
         ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '$value',
-              style: TextStyle(
-                color: color,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.xl,
+                AppSpacing.md,
+                AppSpacing.sm,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$percent%',
+                    style: text.displaySmall?.copyWith(
+                      color: AppColors.brand700,
+                      height: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'kehadiran semester ini',
+                    style: text.bodySmall?.copyWith(color: AppColors.inkMuted),
+                  ),
+                ],
               ),
             ),
-            Text(label, style: TextStyle(color: color, fontSize: 9)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.sm,
+                AppSpacing.xl,
+                AppSpacing.xl,
+              ),
+              child: AttendanceBar(
+                hadir: summary.hadir,
+                izin: summary.izin,
+                sakit: summary.sakit,
+                alfa: summary.alfa,
+              ),
+            ),
           ],
         ),
       ),
@@ -290,221 +265,239 @@ class _Counter extends StatelessWidget {
   }
 }
 
-class _AttendanceTile extends StatelessWidget {
-  const _AttendanceTile({required this.record});
+class _StatusFilter extends StatelessWidget {
+  const _StatusFilter({required this.selected, required this.onChanged});
+
+  final AttendanceStatus? selected;
+  final ValueChanged<AttendanceStatus?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return ChipScroller(
+      children: [
+        ChoiceChip(
+          label: const Text('Semua'),
+          selected: selected == null,
+          onSelected: (_) => onChanged(null),
+        ),
+        for (final status in _recapStatuses)
+          ChoiceChip(
+            label: Text(AttendanceVisual.of(status.name).label),
+            selected: selected == status,
+            onSelected: (_) => onChanged(status),
+          ),
+      ],
+    );
+  }
+}
+
+class _RecordRow extends StatelessWidget {
+  const _RecordRow({required this.record});
 
   final StudentAttendanceRecord record;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final color = _statusColor(colorScheme, record.status);
-    final showDocument =
-        (record.status == AttendanceStatus.izin ||
-            record.status == AttendanceStatus.alfa) &&
-        record.hasDocument;
+    final text = Theme.of(context).textTheme;
+    final faint = text.bodySmall?.copyWith(color: AppColors.inkFaint);
+    // Surat pendukung tampil untuk semua status yang punya dokumen, termasuk
+    // sakit. Sebelumnya sakit ikut terfilter keluar.
+    final showDocument = record.hasDocument;
+    final hasTime = record.time.isNotEmpty && record.time != '-';
+    final lecturerName = record.lecturerName?.trim();
+    final className = record.className?.trim();
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Text(
-                  record.date,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 64),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.md,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    record.courseName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleSmall,
                   ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      record.courseName,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      record.time,
-                      style: TextStyle(
-                        color: colorScheme.onSurfaceVariant,
-                        fontSize: 9,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  _statusLabel(record.status),
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
+                  Text(
+                    'Tanggal: ${_formatAttendanceDate(record.date)}'
+                    '${hasTime ? ' · ${record.time}' : ''}',
+                    style: faint?.tabular,
                   ),
-                ),
-              ),
-            ],
-          ),
-          if (showDocument) ...[
-            const SizedBox(height: 8),
-            Divider(height: 1, color: colorScheme.outlineVariant),
-            const SizedBox(height: 4),
-            InkWell(
-              borderRadius: BorderRadius.circular(6),
-              onTap: () => _showDocument(context, record),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.description_outlined,
-                      size: 16,
-                      color: colorScheme.primary,
+                  if (lecturerName != null && lecturerName.isNotEmpty)
+                    Text(
+                      'Dosen: $lecturerName',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: faint,
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Surat: ${record.documentName}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: colorScheme.primary,
-                          fontWeight: FontWeight.w600,
+                  if (className != null && className.isNotEmpty)
+                    Text('Kelas: $className', style: faint),
+                  if (!hasTime && !showDocument)
+                    Text('Waktu tidak tercatat', style: faint),
+                  if (showDocument)
+                    Row(
+                      children: [
+                        const Icon(
+                          PhosphorIconsRegular.paperclip,
+                          size: 16,
+                          color: AppColors.brand700,
                         ),
-                      ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            'Surat: ${record.documentName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.bodySmall?.copyWith(
+                              color: AppColors.brand700,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    Icon(
-                      Icons.open_in_new,
-                      size: 13,
-                      color: colorScheme.primary,
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
+            const SizedBox(width: AppSpacing.sm),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppStatusBadge.attendance(record.status.name),
+                if (record.statusPengajuan != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  _PengajuanBadge(status: record.statusPengajuan!),
+                ],
+              ],
+            ),
           ],
-        ],
+        ),
       ),
+    );
+
+    if (!showDocument) return row;
+    return MergeSemantics(
+      child: InkWell(onTap: () => _showDocument(context, record), child: row),
     );
   }
 }
 
+class _PengajuanBadge extends StatelessWidget {
+  const _PengajuanBadge({required this.status});
+
+  final PengajuanStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (tone, icon) = switch (status) {
+      PengajuanStatus.pending => (
+        StatusTone.neutral,
+        PhosphorIconsRegular.clock,
+      ),
+      PengajuanStatus.diterima => (
+        StatusTone.success,
+        PhosphorIconsRegular.checkCircle,
+      ),
+      PengajuanStatus.ditolak => (
+        StatusTone.danger,
+        PhosphorIconsRegular.xCircle,
+      ),
+    };
+    return AppStatusBadge(label: status.label, tone: tone, icon: icon);
+  }
+}
+
 void _showDocument(BuildContext context, StudentAttendanceRecord record) {
-  final scheme = Theme.of(context).colorScheme;
   final url = record.dokumenUrl!;
   final name = record.documentName;
-  final isImage = RegExp(
-    r'\.(jpg|jpeg|png|webp)(\?|$)',
-    caseSensitive: false,
-  ).hasMatch(name) || RegExp(
-    r'\.(jpg|jpeg|png|webp)(\?|$)',
-    caseSensitive: false,
-  ).hasMatch(url);
+  final isImage =
+      RegExp(
+        r'\.(jpg|jpeg|png|webp)(\?|$)',
+        caseSensitive: false,
+      ).hasMatch(name) ||
+      RegExp(
+        r'\.(jpg|jpeg|png|webp)(\?|$)',
+        caseSensitive: false,
+      ).hasMatch(url);
 
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: scheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-    ),
+    showDragHandle: true,
     builder: (context) {
       return SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            0,
+            AppSpacing.page,
+            AppSpacing.lg,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  Icon(Icons.description_outlined, color: scheme.primary),
-                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(PhosphorIconsRegular.x),
                     tooltip: 'Tutup',
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               if (isImage)
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxHeight: MediaQuery.sizeOf(context).height * 0.55,
                   ),
-                  child: Image.network(
-                    url,
-                    fit: BoxFit.contain,
-                    loadingBuilder: (context, child, progress) {
-                      if (progress == null) return child;
-                      return const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 32),
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    },
-                    errorBuilder: (_, _, _) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Text(
-                        'Pratinjau surat gagal dimuat.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: scheme.onSurfaceVariant),
+                  child: ClipRRect(
+                    borderRadius: AppRadius.control,
+                    child: Image.network(
+                      url,
+                      fit: BoxFit.contain,
+                      loadingBuilder: (context, child, progress) {
+                        if (progress == null) return child;
+                        return const AppSkeleton(
+                          height: 200,
+                          radius: AppRadius.md,
+                        );
+                      },
+                      // Tanpa ini banner ikut memenuhi tinggi area pratinjau.
+                      errorBuilder: (_, _, _) => const UnconstrainedBox(
+                        constrainedAxis: Axis.horizontal,
+                        child: AppBanner(
+                          tone: StatusTone.danger,
+                          message: 'Pratinjau surat gagal dimuat.',
+                        ),
                       ),
                     ),
                   ),
                 )
               else
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Text(
-                    'Pratinjau PDF belum tersedia. Salin tautan di bawah untuk membuka surat.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
+                const AppBanner(
+                  message: 'Pratinjau PDF belum tersedia. Salin tautan di bawah untuk membuka surat.',
                 ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.lg),
               FilledButton.tonal(
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: url));
@@ -524,25 +517,3 @@ void _showDocument(BuildContext context, StudentAttendanceRecord record) {
     },
   );
 }
-
-String _statusLabel(AttendanceStatus status) => switch (status) {
-      AttendanceStatus.hadir => 'Hadir',
-      AttendanceStatus.izin => 'Izin',
-      AttendanceStatus.sakit => 'Sakit',
-      AttendanceStatus.alfa => 'Alfa',
-    };
-
-AttendanceStatus _statusFromLabel(String label) => switch (label) {
-      'Hadir' => AttendanceStatus.hadir,
-      'Izin' => AttendanceStatus.izin,
-      'Sakit' => AttendanceStatus.sakit,
-      _ => AttendanceStatus.alfa,
-    };
-
-Color _statusColor(ColorScheme colorScheme, AttendanceStatus status) =>
-    switch (status) {
-      AttendanceStatus.hadir => colorScheme.secondary,
-      AttendanceStatus.izin => colorScheme.primary,
-      AttendanceStatus.sakit => colorScheme.tertiary,
-      AttendanceStatus.alfa => colorScheme.error,
-    };

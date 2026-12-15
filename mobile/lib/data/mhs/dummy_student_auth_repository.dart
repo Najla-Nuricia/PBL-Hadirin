@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../api_config.dart';
+import '../auth/secure_auth_session_store.dart';
 import 'student_account.dart';
 
 class NimAlreadyRegisteredException implements Exception {
@@ -14,6 +15,24 @@ class NimAlreadyRegisteredException implements Exception {
 
   @override
   String toString() => 'NimAlreadyRegisteredException: $nim';
+}
+
+class NimNotWhitelistedException implements Exception {
+  const NimNotWhitelistedException(this.nim);
+
+  final String nim;
+
+  @override
+  String toString() => 'NimNotWhitelistedException: $nim';
+}
+
+class NimCheckResult {
+  const NimCheckResult({required this.whitelisted, required this.registered});
+
+  final bool whitelisted;
+  final bool registered;
+
+  bool get canRegister => whitelisted && !registered;
 }
 
 class RemoteApiException implements Exception {
@@ -33,8 +52,10 @@ class DummyStudentAuthRepository extends ChangeNotifier {
     this.latency = const Duration(milliseconds: 600),
     http.Client? httpClient,
     this.useRemoteApi = false,
+    AuthSessionStore? sessionStore,
   }) : _accounts = {for (final account in seedAccounts) account.nim: account},
-       _client = httpClient ?? http.Client();
+       _client = httpClient ?? http.Client(),
+       _sessionStore = sessionStore ?? defaultAuthSessionStore;
 
   static const demoAccount = StudentAccount(
     nim: '2341720001',
@@ -53,12 +74,50 @@ class DummyStudentAuthRepository extends ChangeNotifier {
   final Map<String, StudentAccount> _accounts;
   final Map<String, String> _pendingFaceTokens = {};
   final http.Client _client;
+  final AuthSessionStore _sessionStore;
   String? currentAccessToken;
+  String? currentRefreshToken;
+  DateTime? currentTokenExpiresAt;
   StudentAccount? _currentAccount;
 
   StudentAccount? get currentAccount => _currentAccount;
 
   bool get hasRemoteSession => useRemoteApi && currentAccessToken != null;
+
+  Future<void> restoreSession() async {
+    final session = await _sessionStore.read('student');
+    if (session == null) return;
+    if (isStoredSessionExpired(session)) {
+      await _clearSession();
+      return;
+    }
+
+    final accountData = session['account'];
+    if (accountData is! Map<String, dynamic>) {
+      await _clearSession();
+      return;
+    }
+    final nim = accountData['nim'];
+    if (nim is! String || nim.isEmpty) {
+      await _clearSession();
+      return;
+    }
+
+    final token = session['access_token'] as String?;
+    final account = StudentAccount(
+      nim: nim,
+      fullName: accountData['fullName'] as String? ?? 'Mahasiswa',
+      className: accountData['className'] as String? ?? '',
+      password: token == null ? session['local_password'] as String? ?? '' : '',
+      token: token,
+    );
+    _accounts[nim] = account;
+    currentAccessToken = token;
+    currentRefreshToken = session['refresh_token'] as String?;
+    currentTokenExpiresAt = _storedExpiry(session);
+    _currentAccount = account;
+    notifyListeners();
+  }
 
   bool _isFlutterMockHttpResponse(http.Response response) =>
       response.statusCode == 400 && response.body.trim().isEmpty;
@@ -101,6 +160,11 @@ class DummyStudentAuthRepository extends ChangeNotifier {
     required String nim,
     required String password,
   }) async {
+    StudentAccount? remoteAccount;
+    String? remoteRefreshToken;
+    DateTime? remoteExpiresAt;
+    var credentialsRejected = false;
+
     if (useRemoteApi) {
       try {
         final uri = Uri.parse('${ApiConfig.baseUrl}/auth/login');
@@ -115,7 +179,7 @@ class DummyStudentAuthRepository extends ChangeNotifier {
         if (!_isFlutterMockHttpResponse(response)) {
           if (response.statusCode == 200) {
             final data = jsonDecode(response.body) as Map<String, dynamic>;
-            currentAccessToken = data['access_token'] as String?;
+            final token = data['access_token'] as String?;
             final userData = data['user'] as Map<String, dynamic>?;
 
             final account = StudentAccount(
@@ -135,25 +199,29 @@ class DummyStudentAuthRepository extends ChangeNotifier {
                   (data['kelas'] as String?) ??
                   '',
               password: password,
-              token: currentAccessToken,
+              token: token,
             );
-            _accounts[account.nim] = account;
-            _currentAccount = account;
-            notifyListeners();
-            return account;
-          }
-          if (response.statusCode == 401 ||
+            remoteAccount = account;
+            remoteRefreshToken = data['refresh_token'] as String?;
+            final expiresIn = (data['expires_in'] as num?)?.toInt();
+            if (expiresIn != null) {
+              remoteExpiresAt = DateTime.now().add(
+                Duration(seconds: expiresIn),
+              );
+            } else {
+              remoteExpiresAt = jwtExpiresAt(token);
+            }
+          } else if (response.statusCode == 401 ||
               response.statusCode == 403 ||
               response.statusCode == 422) {
-            currentAccessToken = null;
-            _currentAccount = null;
-            notifyListeners();
-            return null;
+            credentialsRejected = true;
           }
-          throw RemoteApiException(
-            _extractDetail(response, 'Login gagal (${response.statusCode}).'),
-            statusCode: response.statusCode,
-          );
+          if (!credentialsRejected && remoteAccount == null) {
+            throw RemoteApiException(
+              _extractDetail(response, 'Login gagal (${response.statusCode}).'),
+              statusCode: response.statusCode,
+            );
+          }
         }
       } catch (e) {
         if (e is RemoteApiException) rethrow;
@@ -165,22 +233,81 @@ class DummyStudentAuthRepository extends ChangeNotifier {
       }
     }
 
+    if (remoteAccount != null) {
+      await _persistSession(
+        remoteAccount,
+        refreshToken: remoteRefreshToken,
+        expiresAt: remoteExpiresAt,
+      );
+      currentAccessToken = remoteAccount.token;
+      currentRefreshToken = remoteRefreshToken;
+      currentTokenExpiresAt = remoteExpiresAt;
+      _accounts[remoteAccount.nim] = remoteAccount;
+      _currentAccount = remoteAccount;
+      notifyListeners();
+      return remoteAccount;
+    }
+    if (credentialsRejected) {
+      await _clearSession();
+      return null;
+    }
+
     await Future<void>.delayed(latency);
     final account = _accounts[nim];
     if (account == null || account.password != password) {
-      _currentAccount = null;
-      notifyListeners();
+      await _clearSession();
       return null;
     }
+    await _persistSession(
+      account,
+      expiresAt: null,
+      localPassword: account.password,
+    );
+    currentAccessToken = null;
+    currentRefreshToken = null;
+    currentTokenExpiresAt = null;
     _currentAccount = account;
     notifyListeners();
     return account;
   }
 
-  void logout() {
+  Future<void> logout() => _clearSession();
+
+  Future<void> _clearSession() async {
+    await _sessionStore.delete('student');
     currentAccessToken = null;
+    currentRefreshToken = null;
+    currentTokenExpiresAt = null;
     _currentAccount = null;
+    _pendingFaceTokens.clear();
     notifyListeners();
+  }
+
+  Future<void> _persistSession(
+    StudentAccount account, {
+    String? refreshToken,
+    DateTime? expiresAt,
+    String? localPassword,
+  }) => _sessionStore.write(
+    'student',
+    createStoredSession(
+      accessToken: account.token,
+      refreshToken: refreshToken ?? currentRefreshToken,
+      expiresAt: expiresAt ?? currentTokenExpiresAt,
+      account: {
+        'nim': account.nim,
+        'fullName': account.fullName,
+        'className': account.className,
+      },
+      localPassword: account.token == null
+          ? localPassword ?? account.password
+          : null,
+    ),
+  );
+
+  DateTime? _storedExpiry(Map<String, Object?> session) {
+    final value = session['expires_at'];
+    return value is int ? DateTime.fromMillisecondsSinceEpoch(value) : null;
   }
 
   Future<bool> isNimRegistered(String nim) async {
@@ -198,6 +325,41 @@ class DummyStudentAuthRepository extends ChangeNotifier {
 
     await Future<void>.delayed(latency);
     return _accounts.containsKey(nim);
+  }
+
+  Future<bool> isNimAllowedToRegister(String nim) async {
+    final result = await checkNim(nim);
+    return result.canRegister;
+  }
+
+  Future<NimCheckResult> checkNim(String nim) async {
+    if (useRemoteApi) {
+      try {
+        final uri = Uri.parse(
+          '${ApiConfig.baseUrl}/auth/check-nim/${Uri.encodeComponent(nim)}',
+        );
+        final response = await _client.get(uri).timeout(_requestTimeout);
+        if (!_isFlutterMockHttpResponse(response) &&
+            response.statusCode == 200) {
+          final data = jsonDecode(response.body) as Map<String, dynamic>;
+          return NimCheckResult(
+            whitelisted: data['whitelisted'] == true,
+            registered: data['registered'] == true,
+          );
+        }
+      } catch (_) {
+        if (!_isFlutterTest) {
+          throw RemoteApiException(
+            'Gagal terhubung ke server backend di ${ApiConfig.baseUrl}. Pastikan server backend sedang aktif.',
+          );
+        }
+      }
+    }
+    await Future<void>.delayed(latency);
+    return NimCheckResult(
+      whitelisted: !_accounts.containsKey(nim),
+      registered: _accounts.containsKey(nim),
+    );
   }
 
   Future<bool> changePassword({
@@ -223,22 +385,44 @@ class DummyStudentAuthRepository extends ChangeNotifier {
             )
             .timeout(_requestTimeout);
 
-        if (!_isFlutterMockHttpResponse(response)) {
-          if (response.statusCode == 200) {
-            updateCurrentAccount(password: newPassword);
-            return true;
-          }
-          if (response.statusCode == 400 || response.statusCode == 401) {
+        if (response.statusCode == 200) {
+          updateCurrentAccount(password: newPassword);
+          final current = _currentAccount;
+          if (current?.nim == nim) await _persistSession(current!);
+          return true;
+        }
+        if (response.statusCode == 400) {
+          final detail = _extractDetail(
+            response,
+            'Gagal memperbarui kata sandi.',
+          );
+          final normalized = detail.toLowerCase();
+          if (normalized.contains('tidak sesuai') ||
+              normalized.contains('salah')) {
             return false;
           }
+          throw RemoteApiException(detail, statusCode: response.statusCode);
+        }
+        if (response.statusCode == 401) {
           throw RemoteApiException(
-            _extractDetail(response, 'Gagal memperbarui kata sandi.'),
+            _extractDetail(
+              response,
+              'Sesi login berakhir. Silakan masuk ulang.',
+            ),
             statusCode: response.statusCode,
           );
         }
+        throw RemoteApiException(
+          _extractDetail(response, 'Gagal memperbarui kata sandi.'),
+          statusCode: response.statusCode,
+        );
       } on RemoteApiException {
         rethrow;
-      } catch (_) {}
+      } catch (_) {
+        throw const RemoteApiException(
+          'Gagal menghubungi server untuk mengubah kata sandi.',
+        );
+      }
     }
 
     await Future<void>.delayed(latency);
@@ -253,7 +437,10 @@ class DummyStudentAuthRepository extends ChangeNotifier {
       facePhotoPaths: account.facePhotoPaths,
     );
     _accounts[nim] = updatedAccount;
-    if (_currentAccount?.nim == nim) _currentAccount = updatedAccount;
+    if (_currentAccount?.nim == nim) {
+      _currentAccount = updatedAccount;
+      await _persistSession(updatedAccount);
+    }
     notifyListeners();
     return true;
   }
@@ -284,7 +471,19 @@ class DummyStudentAuthRepository extends ChangeNotifier {
 
           if (!_isFlutterMockHttpResponse(response)) {
             if (response.statusCode == 409) {
-              throw NimAlreadyRegisteredException(draft.nim);
+              final decoded = jsonDecode(response.body);
+              if (decoded is Map<String, dynamic> &&
+                  decoded['code'] == 'nim_not_whitelisted') {
+                throw NimNotWhitelistedException(draft.nim);
+              }
+              if (decoded is Map<String, dynamic> &&
+                  decoded['code'] == 'nim_already_registered') {
+                throw NimAlreadyRegisteredException(draft.nim);
+              }
+              throw RemoteApiException(
+                _extractDetail(response, 'Registrasi akun gagal.'),
+                statusCode: response.statusCode,
+              );
             }
             if (response.statusCode != 201 && response.statusCode != 200) {
               throw RemoteApiException(
@@ -335,14 +534,19 @@ class DummyStudentAuthRepository extends ChangeNotifier {
             }
           } else {
             throw RemoteApiException(
-              _extractDetail(loginRes, 'Gagal mengautentikasi akun untuk registrasi foto wajah.'),
+              _extractDetail(
+                loginRes,
+                'Gagal mengautentikasi akun untuk registrasi foto wajah.',
+              ),
               statusCode: loginRes.statusCode,
             );
           }
         }
 
         if (token == null) {
-          throw const RemoteApiException('Token autentikasi tidak tersedia untuk registrasi wajah.');
+          throw const RemoteApiException(
+            'Token autentikasi tidak tersedia untuk registrasi wajah.',
+          );
         }
 
         final uploadReq = http.MultipartRequest(

@@ -1,23 +1,32 @@
-// lib/pages/admin/tambah_kelas_page.dart
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/admin/admin_auth_repository.dart';
+import '../../data/admin/admin_master_data_service.dart';
+import '../../data/admin/jadwal.dart';
+import '../../data/admin/kelas.dart';
 import '../../data/admin/tahun_ajaran.dart';
 import '../../routing/admin_route_paths.dart';
-import '../../data/admin/kelas.dart';
+import '../../widgets/widgets.dart';
+import 'widgets/admin_scaffold.dart';
 import 'widgets/labeled_fields.dart';
 
-// TODO: ganti dengan data program studi dari backend/repository.
-const _programStudi = [
-  'D4 Teknik Informatika',
-  'D4 Sistem Informasi Bisnis',
-  'D2 Pengembangan Perangkat Lunak Situs',
-];
-
-const _statusOptions = ['Aktif', 'Non-Aktif'];
-
+/// Form kelas untuk tambah dan edit.
+///
+/// Pilihan program studi dan tahun ajaran diambil dari endpoint master data
+/// yang sudah dipakai modul lain (`/admin/program-studi`,
+/// `/admin/tahun-ajaran`).
 class TambahKelasPage extends StatefulWidget {
-  const TambahKelasPage({super.key});
+  const TambahKelasPage({
+    this.initialItem,
+    this.programStudi,
+    this.tahunAjaran,
+    super.key,
+  });
+
+  final Kelas? initialItem;
+  final List<ProgramStudi>? programStudi;
+  final List<TahunAjaran>? tahunAjaran;
 
   @override
   State<TambahKelasPage> createState() => _TambahKelasPageState();
@@ -26,25 +35,42 @@ class TambahKelasPage extends StatefulWidget {
 class _TambahKelasPageState extends State<TambahKelasPage> {
   final _formKey = GlobalKey<FormState>();
   final _namaCtrl = TextEditingController();
-  final _kapasitasCtrl = TextEditingController();
+  final _kapasitasCtrl = TextEditingController(text: '30');
 
-  late final List<String> _tahunOptions;
-  late String _tahun;
-  String _prodi = _programStudi.first;
-  String _status = _statusOptions.first;
+  static const _tingkatOptions = ['1', '2', '3', '4', '5', '6', '7', '8'];
+  static const _statusOptions = ['aktif', 'non_aktif'];
+  static final _uuidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+    r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  List<ProgramStudi> _programStudi = const [];
+  List<TahunAjaran> _tahunAjaran = const [];
+  String? _prodiKode;
+  String? _tahunAjaranId;
+  String _tingkat = '1';
+  String _status = 'aktif';
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
-    final all = tahunAjaranRepository.getAll();
-    _tahunOptions = [for (final t in all) t.tahun];
-    // Default: tahun ajaran aktif, jika tidak ada pakai yang pertama.
-    _tahun = all
-        .firstWhere(
-          (t) => t.status == TahunAjaranStatus.aktif,
-          orElse: () => all.first,
-        )
-        .tahun;
+    final item = widget.initialItem;
+    if (item != null) {
+      _namaCtrl.text = item.nama;
+      _tingkat = '${item.tingkat}';
+      _kapasitasCtrl.text = '${item.kapasitas}';
+      _status = item.status.apiValue;
+      _prodiKode = item.programStudiKode;
+      _tahunAjaranId = item.tahunAjaranId;
+    }
+    _programStudi = widget.programStudi ?? const [];
+    _tahunAjaran = widget.tahunAjaran ?? const [];
+    if (_programStudi.isEmpty || _tahunAjaran.isEmpty) {
+      _loadOptions();
+    } else {
+      _setDefaults();
+    }
   }
 
   @override
@@ -54,169 +80,207 @@ class _TambahKelasPageState extends State<TambahKelasPage> {
     super.dispose();
   }
 
+  /// Fallback lokal membuat form tetap terisi saat backend belum tersedia.
+  Future<void> _loadOptions() async {
+    try {
+      final results = await Future.wait<Object>([
+        adminMasterDataService.listProgramStudi(),
+        adminMasterDataService.listTahunAjaran(),
+      ]);
+      if (!mounted) return;
+      _programStudi = results[0] as List<ProgramStudi>;
+      _tahunAjaran = results[1] as List<TahunAjaran>;
+    } on AdminRemoteApiException {
+      if (!mounted) return;
+      if (_programStudi.isEmpty) _programStudi = JadwalMasterData.programStudi;
+      if (_tahunAjaran.isEmpty) {
+        _tahunAjaran = tahunAjaranRepository.getAll();
+      }
+    }
+    if (!mounted) return;
+    setState(_setDefaults);
+  }
+
+  void _setDefaults() {
+    if (_programStudi.isNotEmpty &&
+        (_prodiKode == null ||
+            !_programStudi.any((item) => item.kode == _prodiKode))) {
+      _prodiKode = _programStudi.first.kode;
+    }
+    if (_tahunAjaran.isNotEmpty &&
+        (_tahunAjaranId == null ||
+            !_tahunAjaran.any((item) => item.id == _tahunAjaranId))) {
+      final active = _tahunAjaran.where(
+        (item) => item.status == TahunAjaranStatus.aktif,
+      );
+      _tahunAjaranId = (active.isNotEmpty ? active : _tahunAjaran).first.id;
+    }
+  }
+
   void _back() {
     if (context.canPop()) {
-      context.pop();
+      context.pop(false);
     } else {
       context.go(AdminRoutePaths.dataAkademik);
     }
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-
-    final nama = _namaCtrl.text.trim();
-
-    if (kelasRepository.exists(tahunAjaran: _tahun, nama: nama)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Kelas $nama sudah ada di tahun ajaran $_tahun'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    if (_prodiKode == null || _prodiKode!.isEmpty) {
+      _showError('Program studi wajib dipilih.');
+      return;
+    }
+    if (_tahunAjaranId == null || !_uuidPattern.hasMatch(_tahunAjaranId!)) {
+      _showError('Tahun ajaran harus dipilih dengan ID UUID yang valid.');
       return;
     }
 
-    kelasRepository.add(
-      Kelas(
-        id: kelasRepository.generateId(),
-        tahunAjaran: _tahun,
-        programStudi: _prodi,
-        nama: nama,
-        kapasitas: int.parse(_kapasitasCtrl.text),
-        status: _status == 'Aktif' ? KelasStatus.aktif : KelasStatus.nonAktif,
-      ),
+    final isEdit = widget.initialItem != null;
+    setState(() => _isSaving = true);
+    try {
+      if (isEdit) {
+        await adminMasterDataService.updateKelas(
+          id: widget.initialItem!.id,
+          nama: _namaCtrl.text,
+          tingkat: int.parse(_tingkat),
+          programStudiKode: _prodiKode!,
+          tahunAjaranId: _tahunAjaranId!,
+          kapasitas: int.parse(_kapasitasCtrl.text),
+          status: _status == 'aktif'
+              ? KelasStatus.aktif
+              : KelasStatus.nonAktif,
+        );
+      } else {
+        await adminMasterDataService.createKelas(
+          nama: _namaCtrl.text,
+          tingkat: int.parse(_tingkat),
+          programStudiKode: _prodiKode!,
+          tahunAjaranId: _tahunAjaranId!,
+          kapasitas: int.parse(_kapasitasCtrl.text),
+          status: _status == 'aktif'
+              ? KelasStatus.aktif
+              : KelasStatus.nonAktif,
+        );
+      }
+    } on AdminRemoteApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      _showError(error.message);
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    _showSnackBar(
+      isEdit ? 'Kelas berhasil diperbarui.' : 'Kelas berhasil dibuat.',
     );
+    if (context.canPop()) {
+      context.pop(true);
+    } else {
+      context.go(AdminRoutePaths.kelas);
+    }
+  }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Kelas berhasil ditambahkan'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-    _back();
+  void _showError(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _showSnackBar(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-
-    return Scaffold(
-      backgroundColor: cs.surface,
-      appBar: AppBar(
-        backgroundColor: cs.surface,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          onPressed: _back,
-          icon: Icon(
-            Icons.arrow_back_ios_new_rounded,
-            size: 20,
-            color: cs.primary,
-          ),
-        ),
-        title: Text(
-          'Tambah Kelas',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: cs.onSurface,
-          ),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: cs.outlineVariant),
-        ),
-      ),
-      body: SafeArea(
+    return AdminFormScaffold(
+      title: widget.initialItem == null ? 'Tambah Kelas' : 'Edit Kelas',
+      onBack: _back,
+      onSave: _save,
+      isSaving: _isSaving,
+      form: Form(
+        key: _formKey,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    children: [
-                      LabeledDropdown(
-                        label: 'Tahun Ajaran',
-                        required: true,
-                        value: _tahun,
-                        items: _tahunOptions,
-                        onChanged: (v) => setState(() => _tahun = v),
-                      ),
-                      const SizedBox(height: 16),
-                      LabeledDropdown(
-                        label: 'Program Studi',
-                        required: true,
-                        value: _prodi,
-                        items: _programStudi,
-                        onChanged: (v) => setState(() => _prodi = v),
-                      ),
-                      const SizedBox(height: 16),
-                      LabeledTextField(
-                        label: 'Nama Kelas',
-                        required: true,
-                        controller: _namaCtrl,
-                        hint: 'TI-3F',
-                        helper: 'Contoh: TI-3A, SIB-2C',
-                        validator: (v) => (v == null || v.trim().isEmpty)
-                            ? 'Nama kelas wajib diisi'
-                            : null,
-                      ),
-                      const SizedBox(height: 16),
-                      LabeledTextField(
-                        label: 'Kapasitas',
-                        required: true,
-                        controller: _kapasitasCtrl,
-                        numeric: true,
-                        hint: '26',
-                        validator: (v) {
-                          if (v == null || v.isEmpty) {
-                            return 'Kapasitas wajib diisi';
-                          }
-                          return int.parse(v) <= 0
-                              ? 'Kapasitas harus lebih dari 0'
-                              : null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      LabeledDropdown(
-                        label: 'Status',
-                        required: true,
-                        value: _status,
-                        items: _statusOptions,
-                        onChanged: (v) => setState(() => _status = v),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            const SizedBox(height: AppSpacing.md),
+            LabeledDropdown(
+              label: 'Tahun Ajaran',
+              required: true,
+              value: _tahunAjaranId,
+              items: [for (final item in _tahunAjaran) item.id],
+              itemLabels: {
+                for (final item in _tahunAjaran) item.id: item.tahun,
+              },
+              onChanged: (value) =>
+                  setState(() => _tahunAjaranId = value),
             ),
-            Container(
-              decoration: BoxDecoration(
-                color: cs.surface,
-                border: Border(top: BorderSide(color: cs.outlineVariant)),
-              ),
-              padding: const EdgeInsets.all(16),
-              child: SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                  onPressed: _save,
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    textStyle: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  child: const Text('Simpan'),
-                ),
-              ),
+            const SizedBox(height: AppSpacing.lg),
+            LabeledDropdown(
+              label: 'Program Studi',
+              required: true,
+              value: _prodiKode,
+              items: [for (final item in _programStudi) item.kode],
+              itemLabels: {
+                for (final item in _programStudi) item.kode: item.nama,
+              },
+              onChanged: (value) => setState(() => _prodiKode = value),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            LabeledTextField(
+              label: 'Nama Kelas',
+              required: true,
+              controller: _namaCtrl,
+              hint: 'TI-3F',
+              helper: 'Contoh: TI-3A, SIB-2C',
+              validator: (value) {
+                final nama = (value ?? '').trim();
+                if (nama.isEmpty) return 'Nama kelas wajib diisi';
+                if (nama.length > 50) return 'Nama kelas maksimal 50 karakter';
+                return null;
+              },
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            LabeledDropdown(
+              label: 'Tingkat',
+              required: true,
+              value: _tingkat,
+              items: _tingkatOptions,
+              onChanged: (value) => setState(() => _tingkat = value),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            LabeledTextField(
+              label: 'Kapasitas',
+              required: true,
+              controller: _kapasitasCtrl,
+              numeric: true,
+              hint: '30',
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Kapasitas wajib diisi';
+                }
+                final kapasitas = int.tryParse(value.trim());
+                if (kapasitas == null || kapasitas < 1 || kapasitas > 200) {
+                  return 'Kapasitas harus 1–200';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            LabeledDropdown(
+              label: 'Status',
+              required: true,
+              value: _status,
+              items: _statusOptions,
+              itemLabels: const {'aktif': 'Aktif', 'non_aktif': 'Non-Aktif'},
+              onChanged: (value) => setState(() => _status = value),
             ),
           ],
         ),

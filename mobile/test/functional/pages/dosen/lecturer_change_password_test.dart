@@ -6,11 +6,13 @@ import 'package:mobile/data/dosen/dummy_lecturer_auth_repository.dart';
 import 'package:mobile/routing/lecturer_route_paths.dart';
 import 'package:mobile/routing/lecturer_router.dart';
 import 'package:mobile/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   late GoRouter router;
 
   Future<void> pumpChangePassword(WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -29,11 +31,30 @@ void main() {
   }
 
   Finder field(String label) => find.descendant(
-    of: find.ancestor(of: find.text(label), matching: find.byType(Column)).first,
+    of: find
+        .ancestor(of: find.text(label), matching: find.byType(Column))
+        .first,
     matching: find.byType(TextFormField),
   );
 
   String currentPath() => router.state.uri.path;
+
+  testWidgets('Android back from change password returns to lecturer profile', (
+    tester,
+  ) async {
+    await pumpChangePassword(tester);
+
+    router.go(LecturerRoutePaths.profil);
+    await tester.pumpAndSettle();
+    router.push(LecturerRoutePaths.changePassword);
+    await tester.pumpAndSettle();
+
+    expect(currentPath(), LecturerRoutePaths.changePassword);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(currentPath(), LecturerRoutePaths.profil);
+  });
 
   Future<void> save(WidgetTester tester) async {
     final button = find.widgetWithText(FilledButton, 'Simpan');

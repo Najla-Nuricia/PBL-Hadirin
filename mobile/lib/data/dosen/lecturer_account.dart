@@ -47,17 +47,3 @@ class LecturerAccount {
     );
   }
 }
-
-class LecturerRegistrationDraft {
-  const LecturerRegistrationDraft({
-    required this.fullName,
-    required this.staffId,
-    required this.email,
-    required this.password,
-  });
-
-  final String fullName;
-  final String staffId;
-  final String email;
-  final String password;
-}

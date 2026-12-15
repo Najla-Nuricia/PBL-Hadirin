@@ -1,5 +1,6 @@
 // lib/models/dosen/attendance_session.dart
 import 'attendance_summary.dart';
+import 'attendance_status.dart';
 import 'student_attendance.dart';
 
 class AttendanceSession {
@@ -20,13 +21,25 @@ class AttendanceSession {
         .whereType<Map<String, dynamic>>()
         .map(StudentAttendance.fromJson)
         .toList(growable: false);
+    final summary = AttendanceSummary.fromJson(
+      json['summary'] as Map<String, dynamic>?,
+    );
+    final hasPendingStudents = students.any(
+      (student) => student.status == AttendanceStatus.belumAbsen,
+    );
+    final hasOnlyAlfaStudents =
+        students.isNotEmpty &&
+        students.every((student) => student.status == AttendanceStatus.alfa);
     return AttendanceSession(
       jadwalId: json['jadwal_id'] as String?,
       courseName: json['courseName'] as String?,
       className: (json['className'] as String?) ?? '',
-      date: DateTime.tryParse((json['date'] as String?) ?? '') ?? DateTime.now(),
+      date:
+          DateTime.tryParse((json['date'] as String?) ?? '') ?? DateTime.now(),
       isOpen: (json['is_open'] as bool?) ?? false,
-      summary: AttendanceSummary.fromJson(json['summary'] as Map<String, dynamic>?),
+      summary: hasPendingStudents || hasOnlyAlfaStudents
+          ? AttendanceSummary.fromStudents(students)
+          : summary,
       students: students,
       isDemo: false,
     );
@@ -44,7 +57,8 @@ class AttendanceSession {
   final bool isDemo;
 
   /// Ringkasan sesi (dari backend atau dihitung ulang saat mode demo).
-  AttendanceSummary get ringkasan => summary ?? AttendanceSummary.fromStudents(students);
+  AttendanceSummary get ringkasan =>
+      summary ?? AttendanceSummary.fromStudents(students);
 
   int get total => students.length;
 }

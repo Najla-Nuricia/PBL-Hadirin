@@ -6,6 +6,26 @@ import 'package:mobile/pages/mhs/change_password_page.dart';
 import 'package:mobile/routing/student_router.dart';
 
 void main() {
+  testWidgets('Android back from change password returns to profile', (
+    tester,
+  ) async {
+    final router = createStudentRouter();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+
+    router.go(StudentRoutePaths.profil);
+    await tester.pumpAndSettle();
+    router.push(StudentRoutePaths.changePassword);
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.path, StudentRoutePaths.changePassword);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.path, StudentRoutePaths.profil);
+  });
+
   testWidgets('password route uses the account that logged in', (tester) async {
     const account = StudentAccount(
       nim: '8765432199',

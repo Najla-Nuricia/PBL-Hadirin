@@ -4,7 +4,6 @@ import 'package:http/http.dart' as http;
 
 import '../api_config.dart';
 import '../../models/dosen/attendance_session.dart';
-import '../../models/dosen/attendance_status.dart';
 import '../../models/dosen/attendance_summary.dart';
 import '../../models/dosen/dosen_dashboard.dart';
 import '../../models/dosen/lecturer_profile.dart';
@@ -49,12 +48,9 @@ class DosenDataService {
       final uri = Uri.parse('${ApiConfig.baseUrl}/dosen/dashboard');
       final res = await _client.get(uri, headers: _headers).timeout(_timeout);
       if (res.statusCode == 200) {
-        final dashboard = DosenDashboard.fromJson(
+        return DosenDashboard.fromJson(
           jsonDecode(res.body) as Map<String, dynamic>,
         );
-        // Belum ada jadwal tersimpan → tampilkan data contoh.
-        if (dashboard.jadwal.isNotEmpty) return dashboard;
-        return _demoDashboard();
       }
       if (res.statusCode == 401) {
         throw Exception('Sesi login berakhir. Silakan masuk ulang.');
@@ -96,26 +92,28 @@ class DosenDataService {
     DateTime? tanggal,
   }) async {
     if (lecturerAuthRepository.hasRemoteSession) {
-      final uri = Uri.parse(
-        '${ApiConfig.baseUrl}/dosen/jadwal/${Uri.encodeComponent(jadwalId)}/kehadiran',
-      ).replace(
-        queryParameters: tanggal == null ? null : {'tanggal': _isoDate(tanggal)},
-      );
+      final uri =
+          Uri.parse(
+            '${ApiConfig.baseUrl}/dosen/jadwal/${Uri.encodeComponent(jadwalId)}/kehadiran',
+          ).replace(
+            queryParameters: tanggal == null
+                ? null
+                : {'tanggal': _isoDate(tanggal)},
+          );
       final res = await _client.get(uri, headers: _headers).timeout(_timeout);
       if (res.statusCode == 200) {
         final session = AttendanceSession.fromApiJson(
           jsonDecode(res.body) as Map<String, dynamic>,
         );
-        // Belum ada mahasiswa / belum ada yang absen → kartu ringkas saja.
-        if (session.students.isEmpty ||
-            session.students.every((s) => s.status == AttendanceStatus.alfa)) {
+        // Belum ada data mahasiswa → kartu ringkas saja.
+        if (session.students.isEmpty) {
           return AttendanceSession(
             jadwalId: session.jadwalId,
             courseName: session.courseName,
             className: session.className,
             date: session.date,
             isOpen: session.isOpen,
-            summary: session.summary,
+            summary: AttendanceSummary.fromStudents(session.students),
             students: const [],
             isDemo: true,
           );
@@ -132,6 +130,69 @@ class DosenDataService {
       throw Exception(_extractError(res, 'Gagal memuat daftar kehadiran'));
     }
     return LecturerDummyData.session;
+  }
+
+  /// `POST /dosen/pengajuan/{id}/keputusan` — simpan keputusan dosen permanen.
+  Future<void> decidePengajuan({
+    required String pengajuanId,
+    required bool accepted,
+    String? catatan,
+  }) async {
+    if (!lecturerAuthRepository.hasRemoteSession) {
+      throw Exception('Keputusan pengajuan membutuhkan koneksi ke server.');
+    }
+    final uri = Uri.parse(
+      '${ApiConfig.baseUrl}/dosen/pengajuan/'
+      '${Uri.encodeComponent(pengajuanId)}/keputusan',
+    );
+    final res = await _client
+        .post(
+          uri,
+          headers: _headers,
+          body: jsonEncode({
+            'keputusan': accepted ? 'diterima' : 'ditolak',
+            if (catatan != null && catatan.trim().isNotEmpty)
+              'catatan': catatan.trim(),
+          }),
+        )
+        .timeout(_timeout);
+    if (res.statusCode == 200) return;
+    if (res.statusCode == 401) {
+      throw Exception('Sesi login berakhir. Silakan masuk ulang.');
+    }
+    throw Exception(_extractError(res, 'Gagal menyimpan keputusan pengajuan'));
+  }
+
+  /// `GET /dosen/testing/lokasi-bypass` — status toggle testing milik dosen.
+  Future<bool> loadLocationBypass() async {
+    if (!lecturerAuthRepository.hasRemoteSession) return false;
+    final uri = Uri.parse('${ApiConfig.baseUrl}/dosen/testing/lokasi-bypass');
+    final res = await _client.get(uri, headers: _headers).timeout(_timeout);
+    if (res.statusCode == 200) {
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      return decoded['location_bypass'] as bool? ?? false;
+    }
+    if (res.statusCode == 401) {
+      throw Exception('Sesi login berakhir. Silakan masuk ulang.');
+    }
+    throw Exception(_extractError(res, 'Gagal memuat pengaturan testing'));
+  }
+
+  /// `PUT /dosen/testing/lokasi-bypass` — aktif/nonaktif bypass lokasi.
+  Future<bool> setLocationBypass(bool enabled) async {
+    if (!lecturerAuthRepository.hasRemoteSession) return enabled;
+    final uri = Uri.parse('${ApiConfig.baseUrl}/dosen/testing/lokasi-bypass');
+    final res = await _client
+        .put(uri, headers: _headers, body: jsonEncode({'enabled': enabled}))
+        .timeout(_timeout);
+    if (res.statusCode == 200) {
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      return decoded['location_bypass'] as bool? ?? enabled;
+    }
+    if (res.statusCode == 401) {
+      throw Exception('Sesi login berakhir. Silakan masuk ulang.');
+    }
+    throw Exception(_extractError(res, 'Gagal menyimpan pengaturan testing'));
   }
 
   DosenDashboard _demoDashboard() {

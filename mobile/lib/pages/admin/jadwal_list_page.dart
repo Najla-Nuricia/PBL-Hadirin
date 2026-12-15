@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../data/admin/admin_auth_repository.dart';
+import '../../data/admin/admin_jadwal_options_service.dart';
 import '../../data/admin/admin_jadwal_service.dart';
+import '../../data/admin/admin_master_data_service.dart';
 import '../../data/admin/jadwal.dart';
 import '../../data/admin/tahun_ajaran.dart';
 import '../../routing/admin_route_paths.dart';
+import '../../widgets/widgets.dart';
+import 'tambah_jadwal_page.dart';
 import 'widgets/jadwal_form_widgets.dart';
 
 typedef _JadwalFilter = ({
@@ -15,10 +20,13 @@ typedef _JadwalFilter = ({
 });
 
 class JadwalListPage extends StatefulWidget {
-  const JadwalListPage({super.key, this.service});
+  const JadwalListPage({super.key, this.service, this.optionsService});
 
   /// Service opsional untuk pengujian; default memakai backend Hadirin.
   final AdminJadwalService? service;
+
+  /// Sumber opsi filter tahun ajaran & kelas; default memakai master data backend.
+  final AdminJadwalOptionsService? optionsService;
 
   @override
   State<JadwalListPage> createState() => _JadwalListPageState();
@@ -29,22 +37,157 @@ class _JadwalListPageState extends State<JadwalListPage> {
   late String _tahunAjaran = _appliedFilter.tahunAjaran;
   late SemesterPeriode _semester = _appliedFilter.semester;
   late int _tingkat = _appliedFilter.kelas.tingkat;
-  late KelasKuliah _kelas = _appliedFilter.kelas;
+  KelasKuliah? _kelas = _defaultFilter().kelas;
   bool _isFilterExpanded = true;
 
+  List<TahunAjaran>? _remoteTahunAjaran;
+  List<KelasKuliah>? _remoteKelas;
   List<JadwalKuliah> _remoteJadwal = const [];
   bool _isRemoteLoading = false;
   String? _remoteError;
 
   AdminJadwalService get _service => widget.service ?? adminJadwalService;
+  AdminJadwalOptionsService get _optionsService =>
+      widget.optionsService ?? adminJadwalOptionsService;
   bool get _usesRemote => adminAuthRepository.hasRemoteSession;
+
+  List<String> get _tahunAjaranOptions {
+    final remote = _remoteTahunAjaran;
+    if (remote != null && remote.isNotEmpty) {
+      return [for (final item in remote) item.tahun];
+    }
+    return [for (final item in tahunAjaranRepository.getAll()) item.tahun];
+  }
+
+  List<int> get _tingkatOptions {
+    final remote = _remoteKelas;
+    if (remote != null && remote.isNotEmpty) {
+      final levels = {for (final item in remote) item.tingkat}.toList()..sort();
+      return levels;
+    }
+    return JadwalMasterData.tingkat;
+  }
+
+  List<KelasKuliah> _kelasOptionsFor(int tingkat) {
+    final remote = _remoteKelas;
+    if (remote != null) {
+      return remote.where((item) => item.tingkat == tingkat).toList();
+    }
+    return JadwalMasterData.kelasByTingkat(tingkat);
+  }
 
   @override
   void initState() {
     super.initState();
+    adminMasterDataService.revision.addListener(_onMasterDataChanged);
     _isRemoteLoading = _usesRemote;
     if (_usesRemote) {
-      _fetchRemoteJadwal();
+      _loadRemotePage();
+    }
+  }
+
+  @override
+  void dispose() {
+    adminMasterDataService.revision.removeListener(_onMasterDataChanged);
+    super.dispose();
+  }
+
+  void _onMasterDataChanged() {
+    if (_usesRemote && mounted) {
+      _loadFilterOptions();
+    }
+  }
+
+  Future<void> _loadRemotePage() async {
+    await _loadFilterOptions();
+    if (!mounted) return;
+    await _fetchRemoteJadwal();
+  }
+
+  Future<void> _loadFilterOptions() async {
+    if (!_usesRemote) return;
+    try {
+      final options = await _optionsService.load();
+      if (!mounted) return;
+      final tahunList = options.tahunAjaran;
+      final selectedTahun = tahunList.any((t) => t.tahun == _tahunAjaran)
+          ? _tahunAjaran
+          : tahunList
+                    .where((t) => t.status == TahunAjaranStatus.aktif)
+                    .firstOrNull
+                    ?.tahun ??
+                tahunList.firstOrNull?.tahun ??
+                _tahunAjaran;
+      final kelasList = await _optionsService.loadKelas(selectedTahun);
+      if (!mounted) return;
+      setState(() {
+        _remoteTahunAjaran = tahunList;
+        _tahunAjaran = selectedTahun;
+        _applyLoadedKelas(kelasList);
+        _syncAppliedFilterToOptions();
+      });
+    } on AdminRemoteApiException {
+      // Tetap gunakan opsi saat ini / fallback jika gagal memuat opsi filter.
+    } catch (_) {
+      // Abaikan kegagalan jaringan saat memuat opsi; daftar jadwal tetap jalan.
+    }
+  }
+
+  Future<void> _loadKelasForTahun(String tahun) async {
+    if (!_usesRemote) return;
+    try {
+      final kelasList = await _optionsService.loadKelas(tahun);
+      if (!mounted) return;
+      setState(() {
+        _applyLoadedKelas(kelasList);
+      });
+    } on AdminRemoteApiException {
+      // Biarkan daftar kelas terakhir jika request gagal.
+    } catch (_) {
+      // Abaikan kegagalan jaringan sementara.
+    }
+  }
+
+  void _applyLoadedKelas(List<KelasKuliah> kelasList) {
+    _remoteKelas = kelasList;
+    if (kelasList.isEmpty) {
+      _kelas = null;
+      return;
+    }
+    final tingkatOptions = {for (final k in kelasList) k.tingkat}.toList()..sort();
+    if (!tingkatOptions.contains(_tingkat)) {
+      _tingkat = tingkatOptions.first;
+    }
+    final matching = kelasList.where((k) => k.tingkat == _tingkat).toList();
+    if (matching.isEmpty) {
+      _kelas = null;
+      return;
+    }
+    final currentName = _kelas?.nama;
+    _kelas = matching.firstWhere(
+      (k) => k.nama == currentName,
+      orElse: () => matching.first,
+    );
+  }
+
+  void _syncAppliedFilterToOptions() {
+    final matchingTahun = _tahunAjaranOptions.contains(_appliedFilter.tahunAjaran)
+        ? _appliedFilter.tahunAjaran
+        : _tahunAjaran;
+    final currentKelas = _kelas;
+    if (currentKelas != null) {
+      final remote = _remoteKelas;
+      final syncedKelas = remote != null && remote.isNotEmpty
+          ? remote.firstWhere(
+              (k) => k.nama == _appliedFilter.kelas.nama,
+              orElse: () => currentKelas,
+            )
+          : currentKelas;
+      _appliedFilter = (
+        tahunAjaran: matchingTahun,
+        semester: _appliedFilter.semester,
+        kelas: syncedKelas,
+      );
     }
   }
 
@@ -83,7 +226,80 @@ class _JadwalListPageState extends State<JadwalListPage> {
       _isRemoteLoading = true;
       _remoteError = null;
     });
+    await _loadFilterOptions();
+    if (!mounted) return;
     await _fetchRemoteJadwal();
+  }
+
+  Future<void> _openForm(JadwalKuliah item) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => TambahJadwalPage(
+          initialItem: item,
+          service: widget.service,
+        ),
+      ),
+    );
+    if (saved != true || !mounted) return;
+    if (_usesRemote) {
+      await _refreshRemoteJadwal();
+    } else {
+      setState(() {});
+    }
+  }
+
+  Future<void> _delete(JadwalKuliah item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus jadwal?'),
+        content: Text(
+          'Jadwal ${item.mataKuliah.nama} untuk kelas ${item.kelas.nama} '
+          '(${item.hari.label}, ${item.rentangWaktu}) akan dihapus. Sesi '
+          'presensi dan seluruh kehadiran terkait ikut terhapus dan tidak '
+          'dapat dikembalikan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final message = _usesRemote
+          ? await _service.deleteJadwal(item.id)
+          : 'Jadwal berhasil dihapus.';
+      if (!mounted) return;
+      if (!_usesRemote) jadwalRepository.remove(item.id);
+      _showMessage(message);
+      if (_usesRemote) {
+        await _refreshRemoteJadwal();
+      } else {
+        setState(() {});
+      }
+    } on AdminRemoteApiException catch (error) {
+      if (!mounted) return;
+      _showMessage(error.message);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
   }
 
   static _JadwalFilter _defaultFilter() {
@@ -109,11 +325,16 @@ class _JadwalListPageState extends State<JadwalListPage> {
   }
 
   void _applyFilter() {
+    final selectedKelas = _kelas;
+    if (selectedKelas == null) {
+      _showMessage('Belum ada kelas pada tahun ajaran ini.');
+      return;
+    }
     setState(() {
       _appliedFilter = (
         tahunAjaran: _tahunAjaran,
         semester: _semester,
-        kelas: _kelas,
+        kelas: selectedKelas,
       );
     });
     if (_usesRemote) {
@@ -121,11 +342,20 @@ class _JadwalListPageState extends State<JadwalListPage> {
     }
   }
 
+  void _changeTahunAjaran(String? tahun) {
+    if (tahun == null || tahun == _tahunAjaran) return;
+    setState(() => _tahunAjaran = tahun);
+    if (_usesRemote) {
+      _loadKelasForTahun(tahun);
+    }
+  }
+
   void _changeTingkat(int? tingkat) {
     if (tingkat == null || tingkat == _tingkat) return;
+    final options = _kelasOptionsFor(tingkat);
     setState(() {
       _tingkat = tingkat;
-      _kelas = JadwalMasterData.kelasByTingkat(tingkat).first;
+      _kelas = options.isNotEmpty ? options.first : null;
     });
   }
 
@@ -138,14 +368,14 @@ class _JadwalListPageState extends State<JadwalListPage> {
       floatingActionButton: FloatingActionButton(
         onPressed: () => context.go(AdminRoutePaths.tambahJadwal),
         tooltip: 'Tambah Jadwal',
-        child: const Icon(Icons.add),
+        child: const Icon(PhosphorIconsRegular.plus),
       ),
       body: SafeArea(
         bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildAppBar(colorScheme),
+            _buildAppBar(),
             Expanded(
               child: _usesRemote
                   ? _buildRemoteBody(colorScheme)
@@ -157,7 +387,12 @@ class _JadwalListPageState extends State<JadwalListPage> {
                           semester: _appliedFilter.semester,
                           kelasNama: _appliedFilter.kelas.nama,
                         );
-                        return _buildScheduleList(colorScheme, jadwalList);
+                        return _buildScheduleList(
+                          colorScheme,
+                          jadwalList,
+                          onEdit: _openForm,
+                          onDelete: _delete,
+                        );
                       },
                     ),
             ),
@@ -167,43 +402,51 @@ class _JadwalListPageState extends State<JadwalListPage> {
     );
   }
 
-  Widget _buildAppBar(ColorScheme colorScheme) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(4, 6, 16, 6),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
-      ),
+  Widget _buildAppBar() {
+    return SkyHeader(
+      includeStatusBar: false,
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(Icons.chevron_left),
-            color: colorScheme.onSurface,
+            icon: const Icon(PhosphorIconsRegular.arrowLeft),
+            color: AppColors.gownNavy,
             onPressed: () => context.go(AdminRoutePaths.dataAkademik),
             tooltip: 'Kembali',
           ),
-          const SizedBox(width: 8),
-          Text(
-            'Daftar Jadwal',
-            style: TextStyle(
-              color: colorScheme.onSurface,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              'Daftar Jadwal',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(color: AppColors.gownNavy),
             ),
           ),
+          if (_usesRemote)
+            IconButton(
+              icon: const Icon(PhosphorIconsRegular.arrowsClockwise),
+              color: AppColors.gownNavy,
+              onPressed: _isRemoteLoading ? null : _refreshRemoteJadwal,
+              tooltip: 'Muat ulang',
+            ),
         ],
       ),
     );
   }
 
   Widget _buildRemoteBody(ColorScheme colorScheme) {
+    final jadwalForSemester = _remoteJadwal
+        .where((item) => item.semester == _appliedFilter.semester)
+        .toList(growable: false);
+
     return RefreshIndicator(
       onRefresh: _refreshRemoteJadwal,
       child: _buildScheduleList(
         colorScheme,
-        _remoteJadwal,
+        jadwalForSemester,
         isLoading: _isRemoteLoading,
         errorMessage: _remoteError,
+        onEdit: _openForm,
+        onDelete: _delete,
       ),
     );
   }
@@ -213,6 +456,8 @@ class _JadwalListPageState extends State<JadwalListPage> {
     List<JadwalKuliah> jadwalList, {
     bool isLoading = false,
     String? errorMessage,
+    required void Function(JadwalKuliah) onEdit,
+    required void Function(JadwalKuliah) onDelete,
   }) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -245,6 +490,8 @@ class _JadwalListPageState extends State<JadwalListPage> {
                   jadwalList: jadwalList
                       .where((item) => item.hari == hari)
                       .toList(),
+                  onEdit: onEdit,
+                  onDelete: onDelete,
                 ),
                 const SizedBox(height: 10),
               ],
@@ -264,7 +511,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
       child: Column(
         children: [
           Icon(
-            Icons.cloud_off_outlined,
+            PhosphorIconsRegular.cloudSlash,
             size: 40,
             color: colorScheme.onSurfaceVariant,
           ),
@@ -277,7 +524,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
           const SizedBox(height: 8),
           TextButton.icon(
             onPressed: _refreshRemoteJadwal,
-            icon: const Icon(Icons.refresh, size: 18),
+            icon: const Icon(PhosphorIconsRegular.arrowsClockwise, size: 18),
             label: const Text('Coba Lagi'),
           ),
         ],
@@ -286,12 +533,24 @@ class _JadwalListPageState extends State<JadwalListPage> {
   }
 
   Widget _buildFilterCard(ColorScheme colorScheme) {
-    final tahunAjaranOptions = [
-      for (final item in tahunAjaranRepository.getAll()) item.tahun,
-    ];
+    final tahunAjaranOptions = _tahunAjaranOptions;
+    final selectedTahun = tahunAjaranOptions.contains(_tahunAjaran)
+        ? _tahunAjaran
+        : (tahunAjaranOptions.isNotEmpty ? tahunAjaranOptions.first : null);
+    final tingkatOptions = _tingkatOptions;
+    final selectedTingkat = tingkatOptions.contains(_tingkat)
+        ? _tingkat
+        : (tingkatOptions.isNotEmpty ? tingkatOptions.first : null);
+    final kelasOptions = selectedTingkat != null
+        ? _kelasOptionsFor(selectedTingkat)
+        : const <KelasKuliah>[];
+    final selectedKelas =
+        _kelas != null && kelasOptions.any((k) => k.nama == _kelas!.nama)
+        ? kelasOptions.firstWhere((k) => k.nama == _kelas!.nama)
+        : (kelasOptions.isNotEmpty ? kelasOptions.first : null);
 
     return JadwalSectionCard(
-      icon: Icons.filter_alt_outlined,
+      icon: PhosphorIconsRegular.funnel,
       title: 'Filter Jadwal',
       isExpanded: _isFilterExpanded,
       onToggle: () => setState(() => _isFilterExpanded = !_isFilterExpanded),
@@ -307,14 +566,13 @@ class _JadwalListPageState extends State<JadwalListPage> {
                   children: [
                     const JadwalFieldLabel(label: 'Tahun Ajaran'),
                     JadwalDropdownField<String>(
-                      value: _tahunAjaran,
+                      key: ValueKey(
+                        'ta-filter-${tahunAjaranOptions.join("|")}-$selectedTahun',
+                      ),
+                      value: selectedTahun,
                       items: tahunAjaranOptions,
                       itemLabel: (tahun) => tahun,
-                      onChanged: (tahun) {
-                        if (tahun != null) {
-                          setState(() => _tahunAjaran = tahun);
-                        }
-                      },
+                      onChanged: _changeTahunAjaran,
                     ),
                   ],
                 ),
@@ -345,8 +603,11 @@ class _JadwalListPageState extends State<JadwalListPage> {
                   children: [
                     const JadwalFieldLabel(label: 'Tingkat'),
                     JadwalDropdownField<int>(
-                      value: _tingkat,
-                      items: JadwalMasterData.tingkat,
+                      key: ValueKey(
+                        'tingkat-filter-${tingkatOptions.join(",")}-$selectedTingkat',
+                      ),
+                      value: selectedTingkat,
+                      items: tingkatOptions,
                       itemLabel: (tingkat) => '$tingkat',
                       onChanged: _changeTingkat,
                     ),
@@ -360,9 +621,12 @@ class _JadwalListPageState extends State<JadwalListPage> {
                   children: [
                     const JadwalFieldLabel(label: 'Kelas'),
                     JadwalDropdownField<KelasKuliah>(
-                      key: ValueKey('kelas-filter-$_tingkat'),
-                      value: _kelas,
-                      items: JadwalMasterData.kelasByTingkat(_tingkat),
+                      key: ValueKey(
+                        'kelas-filter-$selectedTingkat-${kelasOptions.map((k) => k.nama).join(",")}',
+                      ),
+                      value: selectedKelas,
+                      hintText: 'Belum ada kelas',
+                      items: kelasOptions,
                       itemLabel: (kelas) => kelas.nama,
                       onChanged: (kelas) {
                         if (kelas != null) setState(() => _kelas = kelas);
@@ -378,7 +642,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
             height: 44,
             child: FilledButton.icon(
               onPressed: _applyFilter,
-              icon: const Icon(Icons.search, size: 20),
+              icon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 20),
               label: const Text(
                 'Tampilkan Jadwal',
                 style: TextStyle(fontWeight: FontWeight.w600),
@@ -407,7 +671,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
       child: Column(
         children: [
           Icon(
-            Icons.event_busy_outlined,
+            PhosphorIconsRegular.calendarX,
             size: 40,
             color: colorScheme.onSurfaceVariant,
           ),
@@ -420,7 +684,7 @@ class _JadwalListPageState extends State<JadwalListPage> {
           const SizedBox(height: 8),
           TextButton.icon(
             onPressed: () => context.go(AdminRoutePaths.tambahJadwal),
-            icon: const Icon(Icons.add, size: 18),
+            icon: const Icon(PhosphorIconsRegular.plus, size: 18),
             label: const Text('Tambah Jadwal Baru'),
           ),
         ],
@@ -487,10 +751,17 @@ class _SemesterSwitcher extends StatelessWidget {
 }
 
 class _HariSection extends StatelessWidget {
-  const _HariSection({required this.hari, required this.jadwalList});
+  const _HariSection({
+    required this.hari,
+    required this.jadwalList,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final HariKuliah hari;
   final List<JadwalKuliah> jadwalList;
+  final void Function(JadwalKuliah) onEdit;
+  final void Function(JadwalKuliah) onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -521,7 +792,11 @@ class _HariSection extends StatelessWidget {
           for (var index = 0; index < jadwalList.length; index++) ...[
             if (index > 0)
               Divider(height: 1, color: colorScheme.outlineVariant),
-            _JadwalTile(jadwal: jadwalList[index]),
+            _JadwalTile(
+              jadwal: jadwalList[index],
+              onEdit: () => onEdit(jadwalList[index]),
+              onDelete: () => onDelete(jadwalList[index]),
+            ),
           ],
         ],
       ),
@@ -530,9 +805,15 @@ class _HariSection extends StatelessWidget {
 }
 
 class _JadwalTile extends StatelessWidget {
-  const _JadwalTile({required this.jadwal});
+  const _JadwalTile({
+    required this.jadwal,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final JadwalKuliah jadwal;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -544,25 +825,55 @@ class _JadwalTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            jadwal.mataKuliah.nama,
-            style: TextStyle(
-              color: colorScheme.onSurface,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  jadwal.mataKuliah.nama,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: onEdit,
+                tooltip: 'Edit jadwal',
+                icon: Icon(
+                  PhosphorIconsRegular.pencilSimple,
+                  size: 18,
+                  color: colorScheme.primary,
+                ),
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+              ),
+              IconButton(
+                onPressed: onDelete,
+                tooltip: 'Hapus jadwal',
+                icon: Icon(
+                  PhosphorIconsRegular.trash,
+                  size: 18,
+                  color: colorScheme.error,
+                ),
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
           ),
           const SizedBox(height: 4),
           Row(
             children: [
-              Icon(Icons.schedule, size: 14, color: mutedColor),
+              Icon(PhosphorIconsRegular.clock, size: 14, color: mutedColor),
               const SizedBox(width: 4),
               Text(
                 jadwal.rentangWaktu,
                 style: TextStyle(color: mutedColor, fontSize: 12),
               ),
               const SizedBox(width: 14),
-              Icon(Icons.location_on_outlined, size: 14, color: mutedColor),
+              Icon(PhosphorIconsRegular.mapPin, size: 14, color: mutedColor),
               const SizedBox(width: 4),
               Flexible(
                 child: Text(

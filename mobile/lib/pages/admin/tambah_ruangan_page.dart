@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/admin/admin_auth_repository.dart';
+import '../../data/admin/admin_master_data_service.dart';
 import '../../data/admin/jadwal.dart';
-import '../../data/admin/ruangan.dart';
 import '../../routing/admin_route_paths.dart';
+import '../../widgets/widgets.dart';
+import 'widgets/admin_scaffold.dart';
 import 'widgets/labeled_fields.dart';
 
+/// Form ruangan untuk tambah dan edit (PUT `/admin/ruangan/{kode_lama}`).
 class TambahRuanganPage extends StatefulWidget {
-  const TambahRuanganPage({super.key});
+  const TambahRuanganPage({this.initialItem, this.service, super.key});
+
+  final Ruangan? initialItem;
+  final AdminMasterDataService? service;
 
   @override
   State<TambahRuanganPage> createState() => _TambahRuanganPageState();
@@ -15,121 +22,124 @@ class TambahRuanganPage extends StatefulWidget {
 
 class _TambahRuanganPageState extends State<TambahRuanganPage> {
   final _formKey = GlobalKey<FormState>();
+  final _kodeController = TextEditingController();
   final _namaController = TextEditingController();
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final item = widget.initialItem;
+    if (item != null) {
+      _kodeController.text = item.kode;
+      _namaController.text = item.nama;
+    }
+  }
 
   @override
   void dispose() {
+    _kodeController.dispose();
     _namaController.dispose();
     super.dispose();
   }
 
   void _back() {
     if (context.canPop()) {
-      context.pop();
+      context.pop(false);
     } else {
       context.go(AdminRoutePaths.dataAkademik);
     }
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-
-    final nama = _namaController.text.trim();
-    if (ruanganRepository.exists(nama)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Ruangan $nama sudah terdaftar'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    setState(() => _isSaving = true);
+    final isEdit = widget.initialItem != null;
+    final service = widget.service ?? adminMasterDataService;
+    try {
+      if (isEdit) {
+        await service.updateRuangan(
+          kodeLama: widget.initialItem!.kode,
+          kode: _kodeController.text,
+          nama: _namaController.text,
+        );
+      } else {
+        await service.createRuangan(
+          kode: _kodeController.text,
+          nama: _namaController.text,
+        );
+      }
+    } on AdminRemoteApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      _showError(error.message);
       return;
     }
-
-    ruanganRepository.add(Ruangan(kode: nama, nama: nama));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Ruangan berhasil ditambahkan'),
-        behavior: SnackBarBehavior.floating,
-      ),
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    _showSnackBar(
+      isEdit ? 'Ruangan berhasil diperbarui.' : 'Ruangan berhasil dibuat.',
     );
-    _back();
+    if (context.canPop()) {
+      context.pop(true);
+    } else {
+      context.go(AdminRoutePaths.ruangan);
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _showSnackBar(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
   }
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-
-    return Scaffold(
-      backgroundColor: cs.surface,
-      appBar: AppBar(
-        backgroundColor: cs.surface,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          onPressed: _back,
-          icon: Icon(
-            Icons.arrow_back_ios_new_rounded,
-            size: 20,
-            color: cs.primary,
-          ),
-        ),
-        title: Text(
-          'Tambah Ruangan',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: cs.onSurface,
-          ),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: cs.outlineVariant),
-        ),
-      ),
-      body: SafeArea(
+    return AdminFormScaffold(
+      title: widget.initialItem == null ? 'Tambah Ruangan' : 'Edit Ruangan',
+      onBack: _back,
+      onSave: _save,
+      isSaving: _isSaving,
+      form: Form(
+        key: _formKey,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-                child: Form(
-                  key: _formKey,
-                  child: LabeledTextField(
-                    label: 'Nama Ruangan',
-                    required: true,
-                    controller: _namaController,
-                    hint: 'Contoh : LPR1',
-                    validator: (value) => (value == null || value.trim().isEmpty)
-                        ? 'Nama ruangan wajib diisi'
-                        : null,
-                  ),
-                ),
-              ),
+            const SizedBox(height: AppSpacing.md),
+            LabeledTextField(
+              label: 'Kode Ruangan',
+              required: true,
+              controller: _kodeController,
+              hint: 'Contoh: J301',
+              validator: (value) {
+                final kode = (value ?? '').trim();
+                if (kode.isEmpty) return 'Kode ruangan wajib diisi';
+                if (kode.length > 50) return 'Kode maksimal 50 karakter';
+                return null;
+              },
             ),
-            Container(
-              decoration: BoxDecoration(
-                color: cs.surface,
-                border: Border(top: BorderSide(color: cs.outlineVariant)),
-              ),
-              padding: const EdgeInsets.all(16),
-              child: SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                  onPressed: _save,
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    textStyle: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  child: const Text('Simpan'),
-                ),
-              ),
+            const SizedBox(height: AppSpacing.lg),
+            LabeledTextField(
+              label: 'Nama Ruangan',
+              required: true,
+              controller: _namaController,
+              hint: 'Contoh: Ruang J301',
+              validator: (value) {
+                final nama = (value ?? '').trim();
+                if (nama.isEmpty) return 'Nama ruangan wajib diisi';
+                if (nama.length < 2 || nama.length > 100) {
+                  return 'Nama ruangan harus 2–100 karakter';
+                }
+                return null;
+              },
             ),
           ],
         ),

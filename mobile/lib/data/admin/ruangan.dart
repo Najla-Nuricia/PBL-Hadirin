@@ -1,22 +1,29 @@
-import 'package:flutter/foundation.dart';
+class RuanganQrItem {
+  const RuanganQrItem({
+    required this.kode,
+    required this.nama,
+    required this.qrToken,
+    this.title = '',
+    this.instruksi = '',
+  });
 
-import 'jadwal.dart';
+  final String kode;
+  final String nama;
+  final String qrToken;
+  final String title;
+  final String instruksi;
 
-class RuanganRepository extends ChangeNotifier {
-  RuanganRepository({List<Ruangan>? seedData})
-    : _items = List.of(seedData ?? JadwalMasterData.ruangan);
-
-  final List<Ruangan> _items;
-
-  List<Ruangan> getAll() => List.unmodifiable(_items);
-
-  bool exists(String kode) =>
-      _items.any((item) => item.kode.toLowerCase() == kode.toLowerCase());
-
-  void add(Ruangan ruangan) {
-    _items.add(ruangan);
-    notifyListeners();
+  factory RuanganQrItem.fromJson(Map<String, dynamic> json) {
+    final kode = (json['kode'] as String?)?.trim().toUpperCase() ?? '';
+    final nama = (json['nama'] as String?)?.trim() ?? 'Ruangan $kode';
+    final token = (json['qr_token'] as String?)?.trim() ?? 'HADIRIN:ROOM:$kode';
+    return RuanganQrItem(
+      kode: kode,
+      nama: nama,
+      qrToken: token,
+      title:
+          (json['title'] as String?) ?? 'KARTU PRESENSI PINTU: $nama ($kode)',
+      instruksi: (json['instruksi'] as String?) ?? 'Pindai QR ini pada pintu ruangan sebelum masuk kelas untuk membuka verifikasi presensi wajah Hadirin.',
+    );
   }
 }
-
-final ruanganRepository = RuanganRepository();

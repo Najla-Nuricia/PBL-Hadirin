@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../api_config.dart';
 import '../../models/mhs/student_profile.dart';
+import '../../models/pengajuan_status.dart';
 import 'dummy_student_auth_repository.dart';
 import 'student_attendance.dart';
 import 'student_schedule.dart';
@@ -166,32 +167,51 @@ class StudentDataService {
         final list = decoded is Map<String, dynamic>
             ? (decoded['data'] as List<dynamic>? ?? const [])
             : (decoded as List<dynamic>);
-        return list.map((item) {
-          final m = item as Map<String, dynamic>;
-          return StudentSchedule(
-            courseName:
-                (m['courseName'] as String?) ??
-                (m['matkul_nama'] as String?) ??
-                (m['course_name'] as String?) ??
-                '',
-            startTime:
-                (m['jam_mulai'] as String?) ??
-                (m['start_time'] as String?) ??
-                '',
-            endTime:
-                (m['jam_selesai'] as String?) ??
-                (m['end_time'] as String?) ??
-                '',
-            room:
-                (m['ruangan_nama'] as String?) ?? (m['room'] as String?) ?? '-',
-            lecturerName:
-                (m['dosen_nama'] as String?) ??
-                (m['lecturer_name'] as String?) ??
-                '-',
-            dayOfWeek: (m['day_of_week'] as int?) ?? 1,
-            hasAlarm: (m['has_alarm'] as bool?) ?? false,
-          );
-        }).toList();
+        return list
+            .map((item) {
+              final m = item as Map<String, dynamic>;
+              final periodStart = DateTime.tryParse(
+                m['tanggal_mulai'] as String? ?? '',
+              );
+              final periodEnd = DateTime.tryParse(
+                m['tanggal_selesai'] as String? ?? '',
+              );
+              if (periodStart == null ||
+                  periodEnd == null ||
+                  periodEnd.isBefore(periodStart)) {
+                return null;
+              }
+              return StudentSchedule(
+                scheduleId: m['id'] as String?,
+                courseName:
+                    (m['courseName'] as String?) ??
+                    (m['matkul_nama'] as String?) ??
+                    (m['course_name'] as String?) ??
+                    '',
+                startTime:
+                    (m['jam_mulai'] as String?) ??
+                    (m['start_time'] as String?) ??
+                    '',
+                endTime:
+                    (m['jam_selesai'] as String?) ??
+                    (m['end_time'] as String?) ??
+                    '',
+                room:
+                    (m['ruangan_nama'] as String?) ??
+                    (m['room'] as String?) ??
+                    '-',
+                lecturerName:
+                    (m['dosen_nama'] as String?) ??
+                    (m['lecturer_name'] as String?) ??
+                    '-',
+                dayOfWeek: (m['day_of_week'] as int?) ?? 1,
+                periodStart: periodStart,
+                periodEnd: periodEnd,
+                hasAlarm: (m['has_alarm'] as bool?) ?? false,
+              );
+            })
+            .whereType<StudentSchedule>()
+            .toList();
       }
       throw Exception(_extractError(res, 'Gagal memuat jadwal kuliah'));
     }
@@ -209,10 +229,10 @@ class StudentDataService {
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         return StudentAttendanceSummary(
-          hadir: (data['hadir'] as int?) ?? 0,
-          izin: (data['izin'] as int?) ?? 0,
-          sakit: (data['sakit'] as int?) ?? 0,
-          alfa: (data['alfa'] as int?) ?? 0,
+          hadir: (data['hadir'] as num?)?.toInt() ?? 0,
+          izin: (data['izin'] as num?)?.toInt() ?? 0,
+          sakit: (data['sakit'] as num?)?.toInt() ?? 0,
+          alfa: (data['alfa'] as num?)?.toInt() ?? 0,
         );
       }
       throw Exception(_extractError(res, 'Gagal memuat rekap presensi'));
@@ -246,21 +266,40 @@ class StudentDataService {
 
         return list.map((item) {
           final m = item as Map<String, dynamic>;
+          final jadwal = m['jadwal'] is Map<String, dynamic>
+              ? m['jadwal'] as Map<String, dynamic>
+              : null;
+          final sources = [m, ?jadwal];
           final kehadiranId = m['kehadiran_id']?.toString();
           final dokumen = dokumenByKehadiran[kehadiranId];
           final rawDate =
               (m['tanggal'] as String?) ?? (m['date'] as String?) ?? '-';
-          final parsedDay = rawDate.contains('-') && rawDate.length >= 10
-              ? rawDate.split('-').last
-              : rawDate;
           return StudentAttendanceRecord(
-            date: parsedDay,
+            date: rawDate,
             courseName:
                 (m['courseName'] as String?) ??
                 (m['matkul_nama'] as String?) ??
                 '-',
             time: (m['time'] as String?) ?? (m['jam_masuk'] as String?) ?? '-',
-            status: _parseStatus((m['status'] as String?) ?? 'alfa'),
+            status: _parseStatus((m['status'] as String?) ?? 'belum_absen'),
+            lecturerName: _firstAttendanceName(sources, const [
+              'dosen_nama',
+              'nama_dosen',
+              'lecturer_name',
+              'lecturerName',
+              'dosen',
+              'lecturer',
+            ]),
+            className:
+                _firstAttendanceName(sources, const [
+                  'kelas_nama',
+                  'nama_kelas',
+                  'class_name',
+                  'className',
+                  'kelas',
+                  'class',
+                ]) ??
+                studentAuthRepository.currentAccount?.className,
             kehadiranId: kehadiranId,
             dokumenUrl:
                 (dokumen?['dokumen_url'] as String?) ??
@@ -271,9 +310,10 @@ class StudentDataService {
             jenisPengajuan:
                 (dokumen?['jenis'] as String?) ??
                 (m['jenis_pengajuan'] as String?),
-            statusPengajuan:
-                (dokumen?['status_pengajuan'] as String?) ??
-                (m['status_pengajuan'] as String?),
+            statusPengajuan: PengajuanStatus.fromApi(
+              (dokumen?['status_pengajuan'] as String?) ??
+                  (m['status_pengajuan'] as String?),
+            ),
           );
         }).toList();
       }
@@ -283,11 +323,51 @@ class StudentDataService {
     return dummyAttendanceRecords;
   }
 
-  AttendanceStatus _parseStatus(String raw) => switch (raw.toLowerCase()) {
+  String? _firstAttendanceName(
+    List<Map<String, dynamic>> sources,
+    List<String> keys,
+  ) {
+    const nestedNameKeys = [
+      'nama',
+      'name',
+      'nama_lengkap',
+      'fullName',
+      'dosen_nama',
+      'nama_dosen',
+      'lecturer_name',
+      'lecturerName',
+      'kelas_nama',
+      'nama_kelas',
+      'class_name',
+      'className',
+    ];
+    for (final source in sources) {
+      for (final key in keys) {
+        final value = source[key];
+        if (value is String && value.trim().isNotEmpty) return value.trim();
+        if (value is Map<String, dynamic>) {
+          for (final nestedKey in nestedNameKeys) {
+            final nestedValue = value[nestedKey];
+            if (nestedValue is String && nestedValue.trim().isNotEmpty) {
+              return nestedValue.trim();
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  AttendanceStatus _parseStatus(String raw) => switch (raw
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'[\s-]+'), '_')) {
     'hadir' => AttendanceStatus.hadir,
     'izin' => AttendanceStatus.izin,
     'sakit' => AttendanceStatus.sakit,
-    _ => AttendanceStatus.alfa,
+    'alfa' => AttendanceStatus.alfa,
+    'belum_absen' || 'belum_hadir' || 'pending' => AttendanceStatus.belumAbsen,
+    _ => AttendanceStatus.belumAbsen,
   };
 
   Future<ClassReminder?> loadClassReminder() async {
@@ -348,26 +428,28 @@ class StudentDataService {
     throw Exception(_extractError(res, 'Gagal memuat status data wajah'));
   }
 
-  Future<Map<String, dynamic>> submitQrAttendance({
+  /// Validasi QR statis pintu ruangan sebelum membuka kamera verifikasi wajah.
+  Future<Map<String, dynamic>> validateRoomQr({
     required String qrToken,
-    required double latitude,
-    required double longitude,
+    double? latitude,
+    double? longitude,
     double? accuracy,
   }) async {
+    await _ensureSession();
     if (!_hasRemoteSession && studentAuthRepository.useRemoteApi) {
       throw Exception(
         'Sesi login server belum aktif. Pastikan backend aktif di ${ApiConfig.baseUrl} lalu masuk ulang.',
       );
     }
-    final uri = Uri.parse('${ApiConfig.baseUrl}/attendance/qr');
+    final uri = Uri.parse('${ApiConfig.baseUrl}/attendance/room-qr/validate');
     final res = await _client
         .post(
           uri,
           headers: _headers,
           body: jsonEncode({
             'qr_token': qrToken,
-            'latitude': latitude,
-            'longitude': longitude,
+            'latitude': ?latitude,
+            'longitude': ?longitude,
             'accuracy': ?accuracy,
           }),
         )
@@ -376,14 +458,13 @@ class StudentDataService {
     if (res.statusCode == 200) {
       return jsonDecode(res.body) as Map<String, dynamic>;
     }
-    throw Exception(_extractError(res, 'Presensi QR gagal'));
+    throw Exception(_extractError(res, 'Validasi QR ruangan gagal'));
   }
 
   Future<Map<String, dynamic>> submitFaceAttendance({
     required Uint8List imageBytes,
     String filename = 'probe.jpg',
     String? sesiPresensiId,
-    String? qrToken,
     double? latitude,
     double? longitude,
     double? accuracy,
@@ -401,9 +482,6 @@ class StudentDataService {
 
     if (sesiPresensiId != null && sesiPresensiId.isNotEmpty) {
       req.fields['sesi_presensi_id'] = sesiPresensiId;
-    }
-    if (qrToken != null && qrToken.isNotEmpty) {
-      req.fields['qr_token'] = qrToken;
     }
     if (latitude != null && longitude != null) {
       req.fields['latitude'] = latitude.toString();
@@ -429,6 +507,7 @@ class StudentDataService {
     required String alasan,
     required String matakuliah,
     required String tanggal,
+    String? jadwalId,
     String dokumenPath = '',
     Uint8List? fileBytes,
     String? fileName,
@@ -449,6 +528,7 @@ class StudentDataService {
       req.fields['alasan'] = alasan;
       req.fields['matakuliah'] = matakuliah;
       req.fields['tanggal'] = tanggal;
+      if (jadwalId != null) req.fields['jadwal_id'] = jadwalId;
       req.files.add(
         http.MultipartFile.fromBytes(
           'file',
@@ -459,7 +539,9 @@ class StudentDataService {
         ),
       );
 
-      final streamed = await req.send().timeout(const Duration(seconds: 20));
+      final streamed = await _client
+          .send(req)
+          .timeout(const Duration(seconds: 20));
       final res = await http.Response.fromStream(streamed);
       if (res.statusCode == 201) {
         return jsonDecode(res.body) as Map<String, dynamic>;
@@ -477,6 +559,7 @@ class StudentDataService {
             'alasan': alasan,
             'matakuliah': matakuliah,
             'tanggal': tanggal,
+            'jadwal_id': ?jadwalId,
             if (dokumenPath.isNotEmpty) 'dokumen_path': dokumenPath,
           }),
         )

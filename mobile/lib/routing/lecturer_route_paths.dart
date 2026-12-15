@@ -1,7 +1,8 @@
 // lib/routing/lecturer_route_paths.dart
 abstract final class LecturerRoutePaths {
+  /// Halaman pilih peran onboarding, dipakai tombol kembali di halaman login.
+  static const onboardingRole = '/onboarding/peran';
   static const login = '/dosen/login';
-  static const register = '/dosen/register';
   static const beranda = '/dosen/beranda';
   static const kehadiran = '/dosen/kehadiran';
   static const profil = '/dosen/profil';

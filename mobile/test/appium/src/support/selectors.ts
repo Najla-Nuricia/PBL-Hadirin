@@ -7,10 +7,10 @@
 
 export const LOCATORS = {
   onboarding: {
-    next: '~Next',
+    next: '~Mulai',
     mahasiswa: '~Mahasiswa',
     dosen: '~Dosen',
-    admin: '~Login Sebagai Sekretaris Jurusan',
+    admin: '~Admin',
   },
   admin: {
     login: {
@@ -34,7 +34,7 @@ export const LOCATORS = {
       passwordField: 'android=new UiSelector().className("android.widget.EditText").instance(1)',
       submitButton: '~Masuk',
       errorSnackbar: '~NIM atau password salah.',
-      forgotPassword: 'Forgot password?',
+      forgotPassword: 'Lupa kata sandi?',
     },
     register: {
       title: '~Registrasi Mahasiswa',
@@ -60,21 +60,6 @@ export const LOCATORS = {
       passwordField: 'android=new UiSelector().className("android.widget.EditText").instance(1)',
       submitButton: '~Masuk',
       errorSnackbar: '~Email atau password salah.',
-    },
-    register: {
-      title: '~Registrasi Dosen',
-      fullNameField:
-        'android=new UiSelector().className("android.widget.EditText").instance(0)',
-      staffIdField:
-        'android=new UiSelector().className("android.widget.EditText").instance(1)',
-      emailField:
-        'android=new UiSelector().className("android.widget.EditText").instance(2)',
-      passwordField:
-        'android=new UiSelector().className("android.widget.EditText").instance(3)',
-      confirmPasswordField:
-        'android=new UiSelector().className("android.widget.EditText").instance(4)',
-      submitButton: '~Daftar',
-      successSnackbar: '~Registrasi dosen berhasil. Silakan login.',
     },
     attendance: {
       title: '~Cek Daftar Presensi',
