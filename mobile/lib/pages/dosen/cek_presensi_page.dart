@@ -301,11 +301,12 @@ class _WeekCalendar extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(
-              '${_bulan[monday.month - 1]} ${monday.year}',
-              style: text.titleSmall,
+            Expanded(
+              child: Text(
+                '${_bulan[monday.month - 1]} ${monday.year}',
+                style: text.titleSmall,
+              ),
             ),
-            const Spacer(),
             if (!isCurrentWeek)
               TextButton(
                 onPressed: () => onDateChanged(DateTime.now()),
@@ -491,33 +492,42 @@ class _JadwalCard extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: [
-                    Icon(
-                      PhosphorIconsRegular.clock,
-                      size: 16,
-                      color: AppColors.inkMuted,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(time, style: text.bodyMedium?.tabular),
-                    const Spacer(),
-                    if (summary != null)
-                      Text(
-                        '${summary.hadir} hadir • ${summary.alfa} alfa',
-                        style: text.bodySmall?.copyWith(
-                          color: AppColors.inkMuted,
+                LayoutBuilder(
+                  builder: (context, constraints) => Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            PhosphorIconsRegular.clock,
+                            size: 16,
+                            color: AppColors.inkMuted,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(time, style: text.bodyMedium?.tabular),
+                        ],
+                      ),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth,
                         ),
-                      )
-                    else
-                      Text(
-                        attendanceAsync.hasError
-                            ? 'Rekap tidak dapat dimuat'
-                            : 'Memuat rekap...',
-                        style: text.bodySmall?.copyWith(
-                          color: AppColors.inkMuted,
+                        child: Text(
+                          summary != null
+                              ? '${summary.hadir} hadir • ${summary.alfa} alfa'
+                              : attendanceAsync.hasError
+                              ? 'Rekap tidak dapat dimuat'
+                              : 'Memuat rekap...',
+                          style: text.bodySmall?.copyWith(
+                            color: AppColors.inkMuted,
+                          ),
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 const Divider(height: 1),

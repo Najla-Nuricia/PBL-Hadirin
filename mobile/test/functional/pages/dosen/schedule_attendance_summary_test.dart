@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,10 @@ import 'package:mobile/theme/app_theme.dart';
 
 void main() {
   testWidgets('schedule recap reloads for the selected week', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final today = DateTime.now();
     const weekdays = [
       'senin',
@@ -39,6 +45,8 @@ void main() {
           courseName: 'Basis Data',
           kelas: 'TI-3A',
           hari: weekdays[today.weekday - 1],
+          startTime: '08:00',
+          endTime: '09:40',
           periodStart: DateTime(today.year, today.month, today.day - 7),
           periodEnd: DateTime(today.year, today.month, today.day + 7),
           summary: const AttendanceSummary(hadir: 1, alfa: 15, total: 16),
@@ -110,5 +118,75 @@ void main() {
     await tester.tap(find.byTooltip('Minggu sebelumnya'));
     await tester.pumpAndSettle();
     expect(find.text('Basis Data'), findsOneWidget);
+  });
+
+  testWidgets('schedule time and recap error fit on a phone', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final today = DateTime.now();
+    const weekdays = [
+      'senin',
+      'selasa',
+      'rabu',
+      'kamis',
+      'jumat',
+      'sabtu',
+      'minggu',
+    ];
+    final dashboard = DosenDashboard(
+      dosen: const LecturerProfile(
+        fullName: 'Dosen',
+        staffId: '',
+        email: '',
+        phoneNumber: '',
+        role: 'Dosen',
+      ),
+      tanggal: '',
+      summary: const AttendanceSummary(),
+      jadwal: [
+        DosenJadwalItem(
+          jadwalId: 'schedule-1',
+          courseName: 'Basis Data',
+          hari: weekdays[today.weekday - 1],
+          periodStart: DateTime(today.year, today.month, today.day),
+          periodEnd: DateTime(today.year, today.month, today.day),
+          startTime: '08:00',
+          endTime: '09:40',
+        ),
+      ],
+      kelas: const [],
+    );
+    final recap = Completer<AttendanceSession>();
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) => const CekPresensiPage(),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dosenDashboardProvider.overrideWith((ref) async => dashboard),
+          scheduleAttendanceProvider.overrideWith((ref, query) => recap.future),
+        ],
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('08:00 - 09:40'), findsOneWidget);
+    expect(find.text('Memuat rekap...'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    recap.completeError(Exception('Tidak tersedia'));
+    await tester.pumpAndSettle();
+    expect(find.text('08:00 - 09:40'), findsOneWidget);
+    expect(find.text('Rekap tidak dapat dimuat'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

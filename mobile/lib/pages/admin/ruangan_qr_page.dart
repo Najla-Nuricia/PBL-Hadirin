@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../data/admin/admin_auth_repository.dart';
+import '../../data/admin/admin_master_data_service.dart';
 import '../../data/admin/ruangan.dart';
 import '../../routing/admin_route_paths.dart';
 import '../../widgets/widgets.dart';
@@ -12,7 +14,9 @@ import 'tambah_ruangan_page.dart';
 import 'widgets/admin_list.dart';
 
 class RuanganQrPage extends StatefulWidget {
-  const RuanganQrPage({super.key});
+  const RuanganQrPage({this.service, super.key});
+
+  final AdminMasterDataService? service;
 
   @override
   State<RuanganQrPage> createState() => _RuanganQrPageState();
@@ -20,8 +24,25 @@ class RuanganQrPage extends StatefulWidget {
 
 class _RuanganQrPageState extends State<RuanganQrPage> {
   final _searchController = TextEditingController();
-  List<RuanganQrItem> _items = [];
+  List<RuanganQrItem> _allItems = [];
   bool _isLoading = true;
+  String? _errorMessage;
+  int _loadVersion = 0;
+
+  AdminMasterDataService get _service =>
+      widget.service ?? adminMasterDataService;
+
+  List<RuanganQrItem> get _items {
+    final query = _searchController.text.trim().toLowerCase();
+    return _allItems
+        .where(
+          (item) =>
+              item.kode.toLowerCase().contains(query) ||
+              item.nama.toLowerCase().contains(query) ||
+              item.qrToken.toLowerCase().contains(query),
+        )
+        .toList();
+  }
 
   @override
   void initState() {
@@ -38,23 +59,29 @@ class _RuanganQrPageState extends State<RuanganQrPage> {
   }
 
   void _onSearchChanged() {
-    _filterItems(_searchController.text);
+    setState(() {});
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    final list = await ruanganRepository.fetchQrList(query: _searchController.text);
-    if (!mounted) return;
+    final version = ++_loadVersion;
     setState(() {
-      _items = list;
-      _isLoading = false;
+      _isLoading = true;
+      _errorMessage = null;
     });
-  }
-
-  void _filterItems(String query) {
-    setState(() {
-      _items = ruanganRepository.getLocalQrList(query: query);
-    });
+    try {
+      final list = await _service.listRuanganQr();
+      if (!mounted || version != _loadVersion) return;
+      setState(() {
+        _allItems = list;
+        _isLoading = false;
+      });
+    } on AdminRemoteApiException catch (error) {
+      if (!mounted || version != _loadVersion) return;
+      setState(() {
+        _errorMessage = error.message;
+        _isLoading = false;
+      });
+    }
   }
 
   void _back() {
@@ -66,10 +93,10 @@ class _RuanganQrPageState extends State<RuanganQrPage> {
   }
 
   Future<void> _openTambahRuangan() async {
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const TambahRuanganPage()),
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => TambahRuanganPage(service: _service)),
     );
-    _loadData();
+    if (mounted && saved == true) await _loadData();
   }
 
   void _showPosterDialog(RuanganQrItem item) {
@@ -104,6 +131,7 @@ class _RuanganQrPageState extends State<RuanganQrPage> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final items = _items;
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
@@ -117,10 +145,7 @@ class _RuanganQrPageState extends State<RuanganQrPage> {
                 children: [
                   IconButton(
                     onPressed: _back,
-                    icon: const Icon(
-                      PhosphorIconsRegular.arrowLeft,
-                      size: 20,
-                    ),
+                    icon: const Icon(PhosphorIconsRegular.arrowLeft, size: 20),
                     color: AppColors.gownNavy,
                     tooltip: 'Kembali',
                   ),
@@ -134,7 +159,10 @@ class _RuanganQrPageState extends State<RuanganQrPage> {
                     ),
                   ),
                   IconButton(
-                    onPressed: _showBatchPrintDialog,
+                    onPressed:
+                        _isLoading || _errorMessage != null || items.isEmpty
+                        ? null
+                        : _showBatchPrintDialog,
                     icon: const Icon(PhosphorIconsRegular.printer),
                     color: AppColors.gownNavy,
                     tooltip: 'Cetak Semua QR Pintu',
@@ -175,7 +203,9 @@ class _RuanganQrPageState extends State<RuanganQrPage> {
                   Container(
                     padding: const EdgeInsets.all(AppSpacing.md),
                     decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer.withValues(alpha: 0.35),
+                      color: colorScheme.primaryContainer.withValues(
+                        alpha: 0.35,
+                      ),
                       borderRadius: AppRadius.control,
                       border: Border.all(
                         color: colorScheme.primary.withValues(alpha: 0.2),
@@ -207,10 +237,13 @@ class _RuanganQrPageState extends State<RuanganQrPage> {
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : _items.isEmpty
+                  : _errorMessage != null
+                  ? AppErrorState(message: _errorMessage!, onRetry: _loadData)
+                  : items.isEmpty
                   ? const AppEmptyState(
                       title: 'Tidak ada ruangan yang cocok.',
-                      message: 'Tekan tombol Tambah untuk menambah ruangan baru.',
+                      message:
+                          'Tekan tombol Tambah untuk menambah ruangan baru.',
                       icon: PhosphorIconsRegular.door,
                     )
                   : RefreshIndicator(
@@ -222,11 +255,11 @@ class _RuanganQrPageState extends State<RuanganQrPage> {
                           AppSpacing.page,
                           AppSpacing.xxl,
                         ),
-                        itemCount: _items.length,
+                        itemCount: items.length,
                         separatorBuilder: (_, _) =>
                             const SizedBox(height: AppSpacing.md),
                         itemBuilder: (context, index) {
-                          final item = _items[index];
+                          final item = items[index];
                           return _RuanganCard(
                             item: item,
                             onTapPoster: () => _showPosterDialog(item),
@@ -310,7 +343,10 @@ class _RuanganCard extends StatelessWidget {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: cs.primaryContainer,
                             borderRadius: BorderRadius.circular(6),
@@ -326,7 +362,10 @@ class _RuanganCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: cs.secondaryContainer.withValues(alpha: 0.6),
                             borderRadius: BorderRadius.circular(4),
@@ -377,7 +416,10 @@ class _RuanganCard extends StatelessWidget {
               TextButton.icon(
                 onPressed: onCopyToken,
                 icon: const Icon(Icons.copy, size: 16),
-                label: const Text('Salin Token', style: TextStyle(fontSize: 12)),
+                label: const Text(
+                  'Salin Token',
+                  style: TextStyle(fontSize: 12),
+                ),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   foregroundColor: cs.onSurfaceVariant,
@@ -386,10 +428,15 @@ class _RuanganCard extends StatelessWidget {
               FilledButton.icon(
                 onPressed: onTapPoster,
                 icon: const Icon(Icons.print, size: 16),
-                label: const Text('Cetak Poster Pintu', style: TextStyle(fontSize: 12)),
+                label: const Text(
+                  'Cetak Poster Pintu',
+                  style: TextStyle(fontSize: 12),
+                ),
                 style: FilledButton.styleFrom(
                   visualDensity: VisualDensity.compact,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
               ),
             ],
@@ -470,7 +517,10 @@ class _DoorPosterDialog extends StatelessWidget {
                       ),
                     ],
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 22,
+                  ),
                   child: Column(
                     children: [
                       // Header Badge
@@ -478,7 +528,11 @@ class _DoorPosterDialog extends StatelessWidget {
                         alignment: WrapAlignment.center,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Icon(Icons.qr_code_scanner, color: cs.primary, size: 18),
+                          Icon(
+                            Icons.qr_code_scanner,
+                            color: cs.primary,
+                            size: 18,
+                          ),
                           const SizedBox(width: 6),
                           Text(
                             'HADIRIN • PRESENSI PINTU KELAS',
@@ -506,7 +560,10 @@ class _DoorPosterDialog extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black87,
                           borderRadius: BorderRadius.circular(6),
@@ -568,10 +625,18 @@ class _DoorPosterDialog extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            _buildBullet('1. Buka aplikasi Hadirin di smartphone.'),
-                            _buildBullet('2. Masuk menu Presensi lalu pindai QR di pintu ini.'),
-                            _buildBullet('3. Setelah terverifikasi, kamera wajah akan otomatis terbuka.'),
-                            _buildBullet('4. Ambil selfie untuk menyelesaikan absensi perkuliahan.'),
+                            _buildBullet(
+                              '1. Buka aplikasi Hadirin di smartphone.',
+                            ),
+                            _buildBullet(
+                              '2. Masuk menu Presensi lalu pindai QR di pintu ini.',
+                            ),
+                            _buildBullet(
+                              '3. Setelah terverifikasi, kamera wajah akan otomatis terbuka.',
+                            ),
+                            _buildBullet(
+                              '4. Ambil selfie untuk menyelesaikan absensi perkuliahan.',
+                            ),
                           ],
                         ),
                       ),
@@ -601,7 +666,9 @@ class _DoorPosterDialog extends StatelessWidget {
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: item.qrToken));
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Token QR berhasil disalin')),
+                            const SnackBar(
+                              content: Text('Token QR berhasil disalin'),
+                            ),
                           );
                         },
                         icon: const Icon(Icons.copy, size: 16),
@@ -615,14 +682,18 @@ class _DoorPosterDialog extends StatelessWidget {
                           if (kIsWeb) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('Tekan Ctrl+P di browser untuk mencetak poster pintu.'),
+                                content: Text(
+                                  'Tekan Ctrl+P di browser untuk mencetak poster pintu.',
+                                ),
                                 behavior: SnackBarBehavior.floating,
                               ),
                             );
                           } else {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('Poster QR siap dicetak dan ditempel di pintu kelas.'),
+                                content: Text(
+                                  'Poster QR siap dicetak dan ditempel di pintu kelas.',
+                                ),
                                 behavior: SnackBarBehavior.floating,
                               ),
                             );
@@ -692,7 +763,10 @@ class _BatchPrintDoorsDialog extends StatelessWidget {
                         ),
                         Text(
                           'Kartu QR siap cetak untuk pintu kelas.',
-                          style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
@@ -787,7 +861,9 @@ class _BatchPrintDoorsDialog extends StatelessWidget {
                   onPressed: () {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Tekan Ctrl+P di peramban web untuk mencetak seluruh kartu pintu kelas.'),
+                        content: Text(
+                          'Tekan Ctrl+P di peramban web untuk mencetak seluruh kartu pintu kelas.',
+                        ),
                         behavior: SnackBarBehavior.floating,
                       ),
                     );

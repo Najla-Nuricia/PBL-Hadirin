@@ -11,9 +11,10 @@ import 'widgets/labeled_fields.dart';
 
 /// Form ruangan untuk tambah dan edit (PUT `/admin/ruangan/{kode_lama}`).
 class TambahRuanganPage extends StatefulWidget {
-  const TambahRuanganPage({this.initialItem, super.key});
+  const TambahRuanganPage({this.initialItem, this.service, super.key});
 
   final Ruangan? initialItem;
+  final AdminMasterDataService? service;
 
   @override
   State<TambahRuanganPage> createState() => _TambahRuanganPageState();
@@ -54,15 +55,16 @@ class _TambahRuanganPageState extends State<TambahRuanganPage> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isSaving = true);
     final isEdit = widget.initialItem != null;
+    final service = widget.service ?? adminMasterDataService;
     try {
       if (isEdit) {
-        await adminMasterDataService.updateRuangan(
+        await service.updateRuangan(
           kodeLama: widget.initialItem!.kode,
           kode: _kodeController.text,
           nama: _namaController.text,
         );
       } else {
-        await adminMasterDataService.createRuangan(
+        await service.createRuangan(
           kode: _kodeController.text,
           nama: _namaController.text,
         );
@@ -76,9 +78,7 @@ class _TambahRuanganPageState extends State<TambahRuanganPage> {
     if (!mounted) return;
     setState(() => _isSaving = false);
     _showSnackBar(
-      isEdit
-          ? 'Ruangan berhasil diperbarui.'
-          : 'Ruangan berhasil dibuat.',
+      isEdit ? 'Ruangan berhasil diperbarui.' : 'Ruangan berhasil dibuat.',
     );
     if (context.canPop()) {
       context.pop(true);
@@ -97,10 +97,7 @@ class _TambahRuanganPageState extends State<TambahRuanganPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
       );
   }
 
